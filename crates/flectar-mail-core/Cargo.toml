@@ -67,6 +67,18 @@ hf-hub = { version = "1", default-features = false, features = ["rustls-tls"], o
 # auth
 base64 = "0.23"
 sha2 = "0.10"
+# S/MIME (RFC 8551) in Rust: CMS, certificates and PKCS#12. No GnuPG.
+cms = { version = "0.2", features = ["builder"] }
+der = { version = "0.7", features = ["oid", "alloc"] }
+x509-cert = { version = "0.2", features = ["builder"] }
+rsa = { version = "0.9", features = ["sha2", "pem"] }
+p12 = "0.6"
+const-oid = "0.9"
+spki = "0.7"
+signature = "2"
+rand_core = { version = "0.6", features = ["getrandom"] }
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
 # Display columns of wide characters, for lines written as format=flowed.
 unicode-width = "0.2"
 url = "2"
@@ -129,6 +141,7 @@ ignored = ["cfg_aliases"]
 cfg_aliases = "0.2"
 
 [dev-dependencies]
+rcgen = { version = "0.13", features = ["pem"] }
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

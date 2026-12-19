@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width">
+<style>
+  .wrap { width: 600px; }
+  .col { width: 280px; }
+  @media screen and (max-width: 480px) {
+    .wrap, .col { width: 100% !important; }
+    .hide-mobile { display: none !important; }
+    .hide-desktop { display: block !important; }
+  }
+  .hide-desktop { display: none; }
+</style>
+</head>
+<body style="margin:0;background:#f4f4f4">
+<table class="wrap" width="600" cellpadding="0" cellspacing="0" align="center" bgcolor="#ffffff">
+  <tr>
+    <td style="padding:16px;font-family:Arial,sans-serif;color:#222">
+      <table width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+          <td class="col" width="280" valign="top" style="padding:8px">
+            <p style="margin:0 0 8px">Spring notes from news.example</p>
+            <a href="https://news.example/read">Read the letter</a>
+          </td>
+          <td class="col hide-mobile" width="280" valign="top" bgcolor="#eef3ff" style="padding:8px">
+            Side column for a wide reading pane
+          </td>
+        </tr>
+      </table>
+      <div class="hide-desktop">Stacked note for a narrow pane</div>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

@@ -1570,8 +1570,15 @@ async fn send_action(
     let raw = if shared {
         raw
     } else {
-        crate::mail_security::protect_draft(&ctx.db, config.id, draft_id, raw, security_recipients)
-            .await?
+        crate::mail_security::protect_draft_with_store(
+            &ctx.db,
+            Some(ctx.credentials.clone()),
+            config.id,
+            draft_id,
+            raw,
+            security_recipients,
+        )
+        .await?
     };
     // Persist the exact protected MIME before SMTP. It gives retries a stable
     // Message-ID and lets Sent filing run independently after delivery without

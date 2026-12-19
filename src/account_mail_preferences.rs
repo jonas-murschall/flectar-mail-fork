@@ -511,6 +511,20 @@ pub(super) fn register(
                                     .join("\n")
                                     .into(),
                             );
+                            let smime = &config.settings.smime;
+                            ui.set_smime_sign(smime.sign_by_default);
+                            ui.set_smime_encrypt(smime.require_encryption);
+                            ui.set_smime_fingerprint(smime.certificate_fingerprint.clone().into());
+                            ui.set_smime_email(smime.certificate_email.clone().into());
+                            ui.set_smime_recipients(
+                                smime
+                                    .recipient_certificates
+                                    .iter()
+                                    .map(|(email, pem)| format!("{email}\n{pem}"))
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                                    .into(),
+                            );
                         }
                     }
                     Err(e) => ui.set_status(e.into()),
@@ -1121,6 +1135,7 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
     let weak = app.as_weak();
     let work = tasks.clone();
     let state = state.clone();
+    let smime_state = state.clone();
     let opened = memory.clone();
     let generation = reader_generation.clone();
     ui.on_read_message(move || {
@@ -1216,6 +1231,200 @@ fn register_keys_and_reader(app: &AppWindow, state: &Rc<RefCell<InboxState>>, ta
             }
         });
     });
+    register_smime(app, smime_state, tasks);
+}
+
+fn register_smime(app: &AppWindow, state: Rc<RefCell<InboxState>>, tasks: &UiWork) {
+    let ui = app.global::<AccountMailPreferences>();
+    let weak = app.as_weak();
+    let state_save = state.clone();
+    let work = tasks.clone();
+    ui.on_save_smime(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(core) = core(&state_save) else { return };
+        let ui = app.global::<AccountMailPreferences>();
+        if ui.get_busy() {
+            return;
+        }
+        let account = i64::from(ui.get_account_id());
+        let mut policy = flectar_mail_core::smime::SmimeSecurity {
+            sign_by_default: ui.get_smime_sign(),
+            require_encryption: ui.get_smime_encrypt(),
+            recipient_certificates: parse_smime_recipients(&ui.get_smime_recipients()),
+            ..Default::default()
+        };
+        if let Err(error) = policy.validate() {
+            ui.set_status(error.to_string().into());
+            return;
+        }
+        work.spawn(
+            &app,
+            true,
+            async move { core.set_smime_security(account, policy).await.map_err(|e| e.to_string()) },
+            |app, result| status(&app, result, "S/MIME settings saved."),
+        );
+    });
+    let weak = app.as_weak();
+    let state_action = state.clone();
+    let work = tasks.clone();
+    ui.on_smime_action(move |action| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(core) = core(&state_action) else { return };
+        let ui = app.global::<AccountMailPreferences>();
+        if ui.get_busy() || ui.get_account_id() < 0 {
+            return;
+        }
+        let account = i64::from(ui.get_account_id());
+        let password = ui.get_smime_password().to_string();
+        let action = action.to_string();
+        work.spawn(
+            &app,
+            true,
+            async move { smime_action(&core, account, &action, &password).await },
+            |app, result| {
+                let ui = app.global::<AccountMailPreferences>();
+                match result {
+                    Ok(SmimeAction::Imported { fingerprint, email }) => {
+                        ui.set_smime_fingerprint(fingerprint.into());
+                        ui.set_smime_email(email.into());
+                        ui.set_status("S/MIME certificate imported.".into());
+                    }
+                    Ok(SmimeAction::Done(text)) => ui.set_status(text.into()),
+                    Err(error) => ui.set_status(error.into()),
+                }
+            },
+        );
+    });
+    let weak = app.as_weak();
+    let state_read = state.clone();
+    let work = tasks.clone();
+    ui.on_read_smime(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(core) = core(&state_read) else { return };
+        let Some(message_id) = state_read.borrow().selected_id else { return };
+        let ui = app.global::<AccountMailPreferences>();
+        ui.set_reader_open(true);
+        ui.set_reader_status("Opening S/MIME message…".into());
+        ui.set_reader_text("".into());
+        work.spawn(
+            &app,
+            true,
+            async move {
+                core.open_smime_message(i64::from(message_id))
+                    .await
+                    .map_err(|e| e.to_string())
+            },
+            |app, result| {
+                let ui = app.global::<AccountMailPreferences>();
+                match result {
+                    Ok(opened) => {
+                        ui.set_reader_status(opened.status.into());
+                        ui.set_reader_text(String::from_utf8_lossy(&opened.mime).into_owned().into());
+                    }
+                    Err(error) => ui.set_reader_status(error.into()),
+                }
+            },
+        );
+    });
+}
+
+enum SmimeAction {
+    Imported { fingerprint: String, email: String },
+    Done(String),
+}
+
+async fn smime_action(
+    core: &Core,
+    account: i64,
+    action: &str,
+    password: &str,
+) -> Result<SmimeAction, String> {
+    match action {
+        "import" => {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Import S/MIME PKCS#12")
+                .add_filter("PKCS#12", &["p12", "pfx"])
+                .pick_file()
+                .await
+            else {
+                return Ok(SmimeAction::Done("Cancelled.".into()));
+            };
+            let bytes = tokio::fs::read(file.path()).await.map_err(|e| e.to_string())?;
+            let identity = core
+                .import_smime_identity(account, bytes, password.to_string())
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(SmimeAction::Imported {
+                fingerprint: identity.fingerprint,
+                email: identity.email,
+            })
+        }
+        "export-cert" => {
+            let pem = core
+                .export_smime_certificate(account)
+                .await
+                .map_err(|e| e.to_string())?;
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Export S/MIME certificate")
+                .set_file_name("smime.pem")
+                .save_file()
+                .await
+            else {
+                return Ok(SmimeAction::Done("Cancelled.".into()));
+            };
+            tokio::fs::write(file.path(), pem)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(SmimeAction::Done("S/MIME certificate exported.".into()))
+        }
+        "export-p12" => {
+            if password.is_empty() {
+                return Err("Enter a password for the PKCS#12 export.".into());
+            }
+            let bytes = core
+                .export_smime_pkcs12(account, password.to_string())
+                .await
+                .map_err(|e| e.to_string())?;
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Export S/MIME PKCS#12")
+                .set_file_name("smime.p12")
+                .save_file()
+                .await
+            else {
+                return Ok(SmimeAction::Done("Cancelled.".into()));
+            };
+            tokio::fs::write(file.path(), bytes)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(SmimeAction::Done("S/MIME PKCS#12 exported.".into()))
+        }
+        "import-recipient" => Ok(SmimeAction::Done(
+            "Paste the recipient address and PEM certificate, then save S/MIME settings.".into(),
+        )),
+        _ => Err("Unknown S/MIME action".into()),
+    }
+}
+
+fn parse_smime_recipients(text: &str) -> std::collections::BTreeMap<String, String> {
+    let mut certificates = std::collections::BTreeMap::new();
+    let mut email = String::new();
+    let mut pem = String::new();
+    for line in text.lines() {
+        if line.contains("BEGIN CERTIFICATE") {
+            pem.clear();
+        }
+        if !pem.is_empty() || line.contains("BEGIN CERTIFICATE") {
+            pem.push_str(line);
+            pem.push('\n');
+            if line.contains("END CERTIFICATE") && !email.is_empty() {
+                certificates.insert(email.clone(), pem.clone());
+                pem.clear();
+            }
+        } else if line.contains('@') {
+            email = line.trim().to_lowercase();
+        }
+    }
+    certificates
 }
 
 // Mobile keeps the shared UI result interface, but key actions return an
@@ -1501,6 +1710,15 @@ pub(super) fn sender_index(
 /// How the account protects its messages end to end, for the composer to
 /// show and word in the interface's language: "encrypted-signed",
 /// "encrypted", "signed", or "" when it does neither.
+pub(super) fn smime_security_state(policy: &flectar_mail_core::smime::SmimeSecurity) -> &'static str {
+    match (policy.require_encryption, policy.sign_by_default) {
+        (true, true) => "encrypted-signed",
+        (true, false) => "encrypted",
+        (false, true) => "signed",
+        (false, false) => "",
+    }
+}
+
 pub(super) fn security_state(policy: &MailSecurity) -> &'static str {
     match (policy.require_encryption, policy.sign_by_default) {
         (true, true) => "encrypted-signed",

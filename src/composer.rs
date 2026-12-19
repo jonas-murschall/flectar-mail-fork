@@ -754,6 +754,7 @@ fn copy_preferences(from: &AccountMailPreferences<'_>, to: &AccountMailPreferenc
     to.set_composer_signature_names(from.get_composer_signature_names());
     to.set_composer_signature_index(from.get_composer_signature_index());
     to.set_composer_security(from.get_composer_security());
+    to.set_composer_security_kind(from.get_composer_security_kind());
     to.set_composer_preferences_ready(from.get_composer_preferences_ready());
 }
 
@@ -4797,9 +4798,18 @@ impl ComposeSession {
         preferences.set_composer_signature_names(ModelRc::new(VecModel::from(names)));
         *self.signatures.borrow_mut() = signatures.clone();
         self.signature_separator.set(config.settings.signature_separator);
-        preferences.set_composer_security(
-            account_mail_preferences::security_state(&config.settings.security).into(),
-        );
+        let smime = &config.settings.smime;
+        if smime.enabled() {
+            preferences.set_composer_security_kind("smime".into());
+            preferences.set_composer_security(
+                account_mail_preferences::smime_security_state(smime).into(),
+            );
+        } else {
+            preferences.set_composer_security_kind("openpgp".into());
+            preferences.set_composer_security(
+                account_mail_preferences::security_state(&config.settings.security).into(),
+            );
+        }
         // A draft, and a message edited as new, have whatever signature they
         // had.
         if matches!(ui.get_mode().as_str(), "draft" | "edit_as_new") {

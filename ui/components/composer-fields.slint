@@ -7,6 +7,7 @@ import { TypeScale } from "../typography.slint";
 import { MotionSettings, LayoutMetrics } from "../design-system.slint";
 import { WindowControlsClearance } from "../window-chrome.slint";
 import { Icons } from "../look.slint";
+import { AccountMailPreferences } from "account-mail-preferences.slint";
 
 // What a composer is for: its heading, and its window's title.
 export global ComposerText {
@@ -362,9 +363,13 @@ export component ComposerFromRow inherits Rectangle {
             ? Icons.shield
             : Icons.lock;
         icon-color: root.secondary-color;
-        tooltip-text: root.security == "encrypted-signed" ? @tr("OpenPGP: encrypted and digitally signed")
-            : root.security == "encrypted" ? @tr("OpenPGP: encrypted")
-            : @tr("OpenPGP: digitally signed, not encrypted");
+        tooltip-text: AccountMailPreferences.composer-security-kind == "smime"
+            ? (root.security == "encrypted-signed" ? @tr("S/MIME: encrypted and digitally signed")
+                : root.security == "encrypted" ? @tr("S/MIME: encrypted")
+                : @tr("S/MIME: digitally signed, not encrypted"))
+            : (root.security == "encrypted-signed" ? @tr("OpenPGP: encrypted and digitally signed")
+                : root.security == "encrypted" ? @tr("OpenPGP: encrypted")
+                : @tr("OpenPGP: digitally signed, not encrypted"));
     }
 
     account-name-probe := Text { visible: false; text: "Ag"; font-size: TypeScale.secondary; font-weight: 600; }

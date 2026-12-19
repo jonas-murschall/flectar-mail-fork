@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 mod calendar_files;
 mod embedded;
 pub mod flowed;
+mod html_compat;
 mod html_text;
 pub mod msg;
 mod nesting;
@@ -2238,10 +2239,11 @@ fn is_mail_url(value: &str) -> bool {
 const MAX_SANITIZED_NESTING: usize = 256;
 
 pub fn sanitize_html(html: &str) -> String {
-    sanitized_document(html).unwrap_or_else(|| {
+    let html = html_compat::prepare_email_html(html);
+    sanitized_document(&html).unwrap_or_else(|| {
         // Markup nested deeper than that keeps only its text, which is flat,
         // so it never comes back here.
-        let text = html_to_text(html);
+        let text = html_to_text(&html);
         sanitized_document(&mail_parser::decoders::html::text_to_html(&text)).unwrap_or_default()
     })
 }
@@ -7653,5 +7655,71 @@ mod tests {
         let (rewritten, images) = extract_data_uri_images(html, "example.com");
         assert!(images.is_empty());
         assert_eq!(rewritten, html);
+    }
+
+    #[test]
+    fn newsletter_fixture_keeps_tables_and_media_queries() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/newsletter-tables.html"
+        ));
+        assert!(cleaned.contains("Spring notes"), "{cleaned}");
+        assert!(
+            cleaned.contains("@media screen and (max-width: 480px)"),
+            "{cleaned}"
+        );
+        assert!(cleaned.contains("hide-mobile"), "{cleaned}");
+        assert!(cleaned.contains("https://news.example/read"), "{cleaned}");
+        assert!(!cleaned.contains("<script"), "{cleaned}");
+    }
+
+    #[test]
+    fn outlook_fixture_keeps_the_non_outlook_button() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/outlook-conditional.html"
+        ));
+        assert!(cleaned.contains("Hi Maya,"), "{cleaned}");
+        assert!(
+            cleaned.contains("&nbsp;") || cleaned.contains('\u{a0}'),
+            "{cleaned}"
+        );
+        assert!(
+            cleaned.contains("https://news.example/confirm"),
+            "{cleaned}"
+        );
+        assert!(cleaned.contains("Confirm address"), "{cleaned}");
+        assert!(!cleaned.contains("Outlook button"), "{cleaned}");
+        assert!(!cleaned.contains("outlook.example"), "{cleaned}");
+        assert!(!cleaned.contains("mso-table-lspace"), "{cleaned}");
+        assert!(cleaned.contains("p.MsoNormal"), "{cleaned}");
+    }
+
+    #[test]
+    fn vml_fixture_becomes_a_normal_link() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/vml-button.html"
+        ));
+        assert!(
+            cleaned.contains("https://billing.example/receipt"),
+            "{cleaned}"
+        );
+        assert!(cleaned.contains("View receipt"), "{cleaned}");
+        assert!(!cleaned.contains("v:roundrect"), "{cleaned}");
+    }
+
+    #[test]
+    fn inline_media_fixture_keeps_styles_and_drops_nothing_safe() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/inline-media.html"
+        ));
+        assert!(
+            cleaned.contains("Inline styles keep this paragraph"),
+            "{cleaned}"
+        );
+        assert!(cleaned.contains("@media (max-width: 480px)"), "{cleaned}");
+        assert!(
+            cleaned.contains("font-family:Georgia,serif")
+                || cleaned.contains("font-family: Georgia"),
+            "{cleaned}"
+        );
     }
 }

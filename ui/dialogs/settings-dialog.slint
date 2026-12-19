@@ -3958,7 +3958,7 @@ export component SettingsDialog inherits Rectangle {
                                             width: min(self.preferred-width, parent.width - self.x - 16px);
                                             height: self.preferred-height;
                                             row-height: root.compact ? LayoutMetrics.touch-target : 36px;
-                                            labels: [@tr("General"), @tr("Signatures"), @tr("Composing"), @tr("OpenPGP"), @tr("Automatic replies")];
+                                            labels: [@tr("General"), @tr("Signatures"), @tr("Composing"), @tr("OpenPGP"), @tr("S/MIME"), @tr("Automatic replies")];
                                             current: root.account-tab;
                                             chosen(index) => { root.account-tab = index; }
                                         }
@@ -3971,7 +3971,8 @@ export component SettingsDialog inherits Rectangle {
                                             section: !drop-target.mail-settings-shown ? ""
                                                 : root.account-tab == 1 ? "signatures"
                                                 : root.account-tab == 2 ? "composing"
-                                                : root.account-tab == 3 ? "openpgp" : "replies";
+                                                : root.account-tab == 3 ? "openpgp"
+                                                : root.account-tab == 4 ? "smime" : "replies";
                                             compact: root.compact;
                                             loaded: drop-target.mail-settings-loaded;
                                             title-color: root.body-text;

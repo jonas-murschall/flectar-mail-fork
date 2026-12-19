@@ -888,8 +888,9 @@ impl Core {
                     .await
                 {
                     Ok(outgoing) => {
-                        crate::mail_security::protect_draft(
+                        crate::mail_security::protect_draft_with_store(
                             &self.db,
+                            Some(self.credentials.clone()),
                             account_id,
                             draft_id,
                             outgoing.raw,

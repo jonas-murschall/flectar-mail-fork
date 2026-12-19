@@ -67,6 +67,7 @@ mod server_rules;
 pub mod shared_mailboxes;
 mod sieve;
 pub mod signatures;
+pub mod smime;
 pub mod smtp;
 pub mod sync;
 mod transfer;

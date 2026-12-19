@@ -795,6 +795,7 @@ export component MailReadingPane inherits FocusScope {
         { id: "star", title: root.selected_starred ? @tr("Remove star") : @tr("Star message"), icon: root.selected_starred ? Icons.star-filled : Icons.star, shortcut: Shortcuts.menu-text(Shortcuts.toggle-star), group: 1, hidden: root.menu-draft },
         { id: "labels", title: @tr("Manage labels"), icon: root.selected-account-uses-labels ? Icons.tag-filled : Icons.file-directory-filled, group: 1, hidden: root.menu-draft },
         { id: "openpgp", title: @tr("Decrypt / verify OpenPGP"), icon: Icons.lock, group: 1, hidden: root.menu-draft },
+        { id: "smime", title: @tr("Decrypt / verify S/MIME"), icon: Icons.shield, group: 1, hidden: root.menu-draft },
         { id: "print", title: @tr("Print message"), icon: Icons.printer, group: 2, hidden: root.menu-draft || !root.print_supported },
         { id: "browser", title: @tr("Open in browser"), icon: Icons.browser, group: 2, hidden: root.menu-draft },
         { id: "rendering_info", title: @tr("About email rendering"), icon: Icons.info, group: 2 },
@@ -1443,6 +1444,8 @@ export component MailReadingPane inherits FocusScope {
                                     label-popup.show();
                                 } else if action == "openpgp" {
                                     AccountMailPreferences.read-message();
+                                } else if action == "smime" {
+                                    AccountMailPreferences.read-smime();
                                 } else if action == "summarize" {
                                     AiSummary.summarize();
                                 } else if action == "translate" {

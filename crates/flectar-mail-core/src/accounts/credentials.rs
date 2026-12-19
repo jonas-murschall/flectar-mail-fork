@@ -70,6 +70,10 @@ pub enum Slot {
     /// The password of an account's SMTP server, when it signs in with its
     /// own username (#252).
     SmtpPassword,
+    /// PKCS#12 archive for this account's S/MIME identity, base64.
+    SmimePkcs12,
+    /// Password of [`Slot::SmimePkcs12`].
+    SmimePassword,
 }
 
 impl Slot {
@@ -97,6 +101,8 @@ impl Slot {
             Slot::LibreTranslateKey => "libretranslate_key".into(),
             Slot::ProxyPassword => "proxy_password".into(),
             Slot::SmtpPassword => "smtp_password".into(),
+            Slot::SmimePkcs12 => "smime_pkcs12".into(),
+            Slot::SmimePassword => "smime_password".into(),
         }
     }
 }

@@ -567,6 +567,9 @@ pub struct AccountSettings {
     pub download: DownloadPolicy,
     #[serde(default)]
     pub security: crate::mail_security::MailSecurity,
+    /// S/MIME policy. Private keys stay in the credential store, not here.
+    #[serde(default)]
+    pub smime: crate::smime::SmimeSecurity,
     pub connection: MailConnectionSettings,
     /// The sender identity Flectar should preselect for new messages. The
     /// authenticated account address remains the account/login identity.
@@ -692,6 +695,7 @@ impl AccountSettings {
             mail_history: default_mail_history(),
             download: DownloadPolicy::default(),
             security: Default::default(),
+            smime: Default::default(),
             connection,
             default_sender_email: None,
             sent_copy_policy: SentCopyPolicy::Auto,

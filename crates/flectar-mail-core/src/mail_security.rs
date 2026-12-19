@@ -6,6 +6,7 @@ use crate::{
     error::{CoreError, Result},
     models::Address,
 };
+use der::Decode;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, process::Stdio, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -524,7 +525,66 @@ pub async fn protect_draft(
     raw: Vec<u8>,
     recipients: Vec<Address>,
 ) -> Result<Vec<u8>> {
+    protect_draft_with_store(db, None, account_id, draft_id, raw, recipients).await
+}
+
+pub async fn protect_draft_with_store(
+    db: &Db,
+    credentials: Option<crate::accounts::credentials::CredentialStoreHandle>,
+    account_id: i64,
+    draft_id: i64,
+    raw: Vec<u8>,
+    recipients: Vec<Address>,
+) -> Result<Vec<u8>> {
+    let smime = db
+        .read(move |conn| {
+            let config = repo::accounts::get_config(conn, account_id)?
+                .ok_or_else(|| error("Account not found"))?;
+            Ok(config.settings.smime)
+        })
+        .await?;
+    if smime.enabled() {
+        let store = credentials
+            .ok_or_else(|| CoreError::Other("S/MIME needs the credential store".into()))?;
+        return protect_smime(store, account_id, raw, &recipients, &smime).await;
+    }
     protect_queued(&Gpg::default(), db, account_id, draft_id, raw, recipients).await
+}
+
+async fn protect_smime(
+    store: crate::accounts::credentials::CredentialStoreHandle,
+    account_id: i64,
+    raw: Vec<u8>,
+    recipients: &[Address],
+    policy: &crate::smime::SmimeSecurity,
+) -> Result<Vec<u8>> {
+    let identity = crate::smime::load_identity(store, account_id).await?;
+    let mut message = raw;
+    if policy.sign_by_default {
+        let identity = identity.as_ref().ok_or_else(|| {
+            CoreError::Other("S/MIME: Import an S/MIME certificate before signing".into())
+        })?;
+        message = crate::smime::sign(&message, identity)?;
+    }
+    if policy.require_encryption {
+        let mut certificates = Vec::new();
+        for recipient in recipients {
+            let email = recipient.email.to_lowercase();
+            let pem = policy
+                .recipient_certificates
+                .get(&email)
+                .ok_or_else(|| CoreError::Other(format!("S/MIME: No certificate for {email}")))?;
+            certificates.push(crate::smime::parse_certificate_pem(pem)?);
+        }
+        if let Some(identity) = &identity {
+            certificates.push(
+                x509_cert::Certificate::from_der(&identity.certificate_der)
+                    .map_err(|_| CoreError::Other("S/MIME: The certificate is not valid".into()))?,
+            );
+        }
+        message = crate::smime::encrypt(&message, &certificates)?;
+    }
+    Ok(message)
 }
 /// Whether [`protect_draft`] signed or encrypted `raw`. A message built here
 /// is of neither kind before.
@@ -532,9 +592,13 @@ pub(crate) fn is_protected(raw: &[u8]) -> bool {
     use mail_parser::MimeHeaders;
     let headers = mail_parser::MessageParser::default().parse_headers(raw);
     headers.is_some_and(|headers| {
-        headers
-            .content_type()
-            .is_some_and(|kind| matches!(kind.subtype(), Some("signed" | "encrypted")))
+        headers.content_type().is_some_and(|kind| {
+            matches!(kind.subtype(), Some("signed" | "encrypted"))
+                || kind.subtype().is_some_and(|subtype| {
+                    subtype.eq_ignore_ascii_case("pkcs7-mime")
+                        || subtype.eq_ignore_ascii_case("x-pkcs7-mime")
+                })
+        })
     })
 }
 async fn protect_queued(
@@ -886,6 +950,89 @@ fn unverified_signature(status: &str) -> Option<Unverified> {
     })
 }
 impl Core {
+    pub async fn open_smime_message(&self, message_id: i64) -> Result<crate::smime::OpenedSmime> {
+        let (account_id, path) = self
+            .db
+            .read(move |conn| {
+                let detail = repo::messages::detail(conn, message_id)?;
+                let path = repo::messages::get_row(conn, message_id)?.and_then(|row| row.raw_path);
+                Ok((detail.account_id, path))
+            })
+            .await?;
+        let path = path.ok_or_else(|| {
+            CoreError::Other("S/MIME: The original message is not downloaded yet".into())
+        })?;
+        let raw = self
+            .read_original(
+                account_id,
+                message_id,
+                &path,
+                25 * 1024 * 1024,
+                "S/MIME message",
+            )
+            .await?;
+        let identity = crate::smime::load_identity(self.credentials.clone(), account_id).await?;
+        crate::smime::open(&raw, identity.as_ref())
+    }
+
+    pub async fn import_smime_identity(
+        &self,
+        account_id: i64,
+        pkcs12: Vec<u8>,
+        password: String,
+    ) -> Result<crate::smime::SmimeIdentity> {
+        let identity =
+            crate::smime::store_identity(self.credentials.clone(), account_id, &pkcs12, &password)
+                .await?;
+        let fingerprint = identity.fingerprint.clone();
+        let email = identity.email.clone();
+        self.db
+            .write(move |conn| {
+                let mut config = repo::accounts::get_config(conn, account_id)?
+                    .ok_or_else(|| CoreError::Other("Account not found".into()))?;
+                config.settings.smime.certificate_fingerprint = fingerprint;
+                config.settings.smime.certificate_email = email;
+                repo::accounts::set_settings(conn, account_id, &config.settings)?;
+                Ok(())
+            })
+            .await?;
+        Ok(identity)
+    }
+
+    pub async fn export_smime_certificate(&self, account_id: i64) -> Result<String> {
+        let identity = crate::smime::load_identity(self.credentials.clone(), account_id)
+            .await?
+            .ok_or_else(|| CoreError::Other("S/MIME: No certificate imported".into()))?;
+        Ok(crate::smime::certificate_to_pem(&identity.certificate_der))
+    }
+
+    pub async fn export_smime_pkcs12(&self, account_id: i64, password: String) -> Result<Vec<u8>> {
+        let identity = crate::smime::load_identity(self.credentials.clone(), account_id)
+            .await?
+            .ok_or_else(|| CoreError::Other("S/MIME: No certificate imported".into()))?;
+        crate::smime::export_pkcs12(&identity, &password)
+    }
+
+    pub async fn set_smime_security(
+        &self,
+        account_id: i64,
+        mut policy: crate::smime::SmimeSecurity,
+    ) -> Result<()> {
+        policy.validate()?;
+        self.db
+            .write(move |conn| {
+                let mut config = repo::accounts::get_config(conn, account_id)?
+                    .ok_or_else(|| CoreError::Other("Account not found".into()))?;
+                policy.certificate_fingerprint =
+                    config.settings.smime.certificate_fingerprint.clone();
+                policy.certificate_email = config.settings.smime.certificate_email.clone();
+                config.settings.smime = policy;
+                repo::accounts::set_settings(conn, account_id, &config.settings)?;
+                Ok(())
+            })
+            .await
+    }
+
     pub async fn open_openpgp_message(&self, message_id: i64) -> Result<OpenedMessage> {
         let (detail, path, expected) = self
             .db

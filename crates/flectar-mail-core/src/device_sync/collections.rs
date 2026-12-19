@@ -1556,6 +1556,7 @@ fn merged_account_settings(current: &AccountSettings, synced: &AccountSettings) 
         check_interval: current.check_interval,
         push: current.push,
         security: current.security.clone(),
+        smime: current.smime.clone(),
         ..synced.clone()
     };
     merged.connection.proxy = current.connection.proxy.clone();

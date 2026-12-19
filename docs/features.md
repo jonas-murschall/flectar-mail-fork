@@ -924,7 +924,7 @@ wide as they show. Nothing is loaded from the web when the signature is shown
 or sent, and CSS that would load something from the web, such as a background
 picture, is left out.
 
-S/MIME and mobile OpenPGP are not currently supported.
+S/MIME signing and encryption use an imported PKCS#12 certificate and are separate from OpenPGP. Mobile OpenPGP is not currently supported.
 
 ## Automatic replies
 

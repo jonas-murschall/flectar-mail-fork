@@ -102,6 +102,18 @@ export global AccountMailPreferences {
     // How the account protects its messages end to end:
     // "encrypted-signed", "encrypted", "signed", or "" for neither.
     in-out property <string> composer-security;
+    // "smime" when the composer indicator is S/MIME, otherwise OpenPGP.
+    in-out property <string> composer-security-kind;
+    in-out property <bool> smime-sign: false;
+    in-out property <bool> smime-encrypt: false;
+    in-out property <string> smime-fingerprint;
+    in-out property <string> smime-email;
+    in-out property <string> smime-password;
+    in-out property <string> smime-recipients;
+    in-out property <string> smime-certificate;
+    callback save-smime;
+    callback smime-action(string);
+    callback read-smime;
     in-out property <bool> composer-preferences-ready: false;
     in-out property <[SenderIdentityChoice]> composer-sender-identities;
     in-out property <[string]> composer-sender-names;
@@ -216,7 +228,7 @@ component ActionButton inherits HorizontalLayout {
 }
 
 // A part of an account's mail settings, shown in the account's card under
-// its tab: "signatures", "composing", "openpgp" or "replies". Nothing for any
+// its tab: "signatures", "composing", "openpgp", "smime" or "replies". Nothing for any
 // other value, such as the card's own settings under General.
 export component AccountMailSection inherits VerticalLayout {
     in property <string> section;
@@ -614,7 +626,42 @@ export component AccountMailSection inherits VerticalLayout {
                 ActionButton { compact: root.compact; text: @tr("Open message file (.eml)"); enabled: !AccountMailPreferences.busy && AccountMailPreferences.desktop-supported; clicked => { AccountMailPreferences.key-action("open"); } }
                 if AccountMailPreferences.key-inventory != "" : TextEdit { height: 150px; read-only: true; text: AccountMailPreferences.key-inventory; }
                 Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Manage expiry, revocation and private-key backups in GnuPG. Only public keys are exported here."); color: root.description-color; font-size: TypeScale.caption; wrap: word-wrap; }
-                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Subjects and addresses remain visible. Protected drafts stay on this device. Existing server drafts are not retroactively protected. S/MIME certificates are not supported."); color: root.description-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Subjects and addresses remain visible. Protected drafts stay on this device. Existing server drafts are not retroactively protected. S/MIME is set up on its own tab."); color: root.description-color; font-size: TypeScale.caption; wrap: word-wrap; }
+            }
+        }
+    }
+    if root.loaded && root.section == "smime" : VerticalLayout {
+        spacing: 10px;
+        Inset {
+            VerticalLayout {
+                spacing: 10px;
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("S/MIME signs and encrypts with an X.509 certificate. It is separate from OpenPGP."); color: root.description-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.smime-fingerprint == "" ? @tr("No S/MIME certificate imported.") : @tr("Certificate for ") + AccountMailPreferences.smime-email; color: root.title-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                if AccountMailPreferences.smime-fingerprint != "" : Text { min-height: self.preferred-height; vertical-stretch: 0; text: AccountMailPreferences.smime-fingerprint; color: root.description-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                LineEdit { text <=> AccountMailPreferences.smime-password; input-label: @tr("PKCS#12 password"); placeholder-text: @tr("Password of the .p12 or .pfx file"); enabled: !AccountMailPreferences.busy; }
+                ActionButton { compact: root.compact; text: @tr("Import PKCS#12"); enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.smime-action("import"); } }
+                ActionButton { compact: root.compact; text: @tr("Export certificate"); enabled: !AccountMailPreferences.busy && AccountMailPreferences.smime-fingerprint != ""; clicked => { AccountMailPreferences.smime-action("export-cert"); } }
+                ActionButton { compact: root.compact; text: @tr("Export PKCS#12"); enabled: !AccountMailPreferences.busy && AccountMailPreferences.smime-fingerprint != ""; clicked => { AccountMailPreferences.smime-action("export-p12"); } }
+            }
+        }
+        SettingsSwitchRow {
+            title: @tr("Sign with S/MIME"); description: @tr("Adds an S/MIME signature. This does not use OpenPGP.");
+            compact: root.compact; checked <=> AccountMailPreferences.smime-sign; enabled: !AccountMailPreferences.busy; toggled(value) => { AccountMailPreferences.smime-sign = value; }
+            title-color: root.title-color; description-color: root.description-color;
+        }
+        SettingsSwitchRow {
+            title: @tr("Require S/MIME encryption"); description: @tr("Blocks sending unless every recipient has an imported S/MIME certificate.");
+            compact: root.compact; checked <=> AccountMailPreferences.smime-encrypt; enabled: !AccountMailPreferences.busy; toggled(value) => { AccountMailPreferences.smime-encrypt = value; }
+            title-color: root.title-color; description-color: root.description-color;
+        }
+        Inset {
+            VerticalLayout {
+                spacing: 10px;
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("Recipient certificates"); color: root.title-color; font-weight: 600; }
+                Text { min-height: self.preferred-height; vertical-stretch: 0; text: @tr("One email address per line, then a blank line and the PEM certificate. A certificate collected from signed mail is stored the same way."); color: root.description-color; font-size: TypeScale.caption; wrap: word-wrap; }
+                TextEdit { height: 140px; text <=> AccountMailPreferences.smime-recipients; placeholder-text: "person@example.org"; enabled: !AccountMailPreferences.busy; }
+                ActionButton { compact: root.compact; text: @tr("Import recipient certificate"); enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.smime-action("import-recipient"); } }
+                ActionButton { compact: root.compact; text: @tr("Save S/MIME settings"); primary: true; enabled: !AccountMailPreferences.busy; clicked => { AccountMailPreferences.save-smime(); } }
             }
         }
     }

@@ -21,6 +21,38 @@ fn font_ctx_with_color_emoji() -> (parley::FontContext, parley::fontique::Blob<u
 }
 
 #[test]
+fn email_fixtures_lay_out() {
+    for html in [
+        include_str!("../../resources/test-emails/newsletter-tables.html"),
+        include_str!("../../resources/test-emails/outlook-conditional.html"),
+        include_str!("../../resources/test-emails/vml-button.html"),
+        include_str!("../../resources/test-emails/inline-media.html"),
+    ] {
+        let prepared = prepare_email_html(html).unwrap_or_else(|error| panic!("{error}"));
+        assert!(prepared.node_count > 0);
+    }
+}
+
+#[test]
+fn newsletter_media_queries_follow_the_reading_width() {
+    let html = include_str!("../../resources/test-emails/newsletter-tables.html");
+    let height_at = |width: u32| {
+        let mut renderer = GpuEmailRenderer::default();
+        renderer.set_email(
+            prepare_email_html_at(html, None, width, 900, 1.0, EmailAppearance::default()).unwrap(),
+        );
+        renderer.content_height
+    };
+    let wide = height_at(700);
+    let narrow = height_at(400);
+    assert!(wide > 0.0 && narrow > 0.0, "newsletter should lay out at both widths");
+    assert_ne!(
+        wide, narrow,
+        "a 480px media query should change the newsletter layout"
+    );
+}
+
+#[test]
 fn issue_454_text_beside_a_block_in_body_counts_toward_the_height() {
     // Blitz lays bare text after a block out in an anonymous block, which the
     // surface must reach as it reaches the same text in a div.

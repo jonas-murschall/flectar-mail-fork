@@ -3744,9 +3744,15 @@ async fn build_draft_message(
         .cloned()
         .collect();
     let (message_id, raw) = crate::mime::build_message_owned(outgoing)?;
-    let raw =
-        crate::mail_security::protect_draft(&ctx.db, config.id, draft_id, raw, security_recipients)
-            .await?;
+    let raw = crate::mail_security::protect_draft_with_store(
+        &ctx.db,
+        Some(ctx.credentials.clone()),
+        config.id,
+        draft_id,
+        raw,
+        security_recipients,
+    )
+    .await?;
     if raw.len() > max_upload {
         return Err(CoreError::Jmap(format!(
             "message exceeds the server or local upload limit of {} MiB",
