@@ -9,6 +9,7 @@ import { TabsUi } from "../components/workspace-navigation.slint";
 import { Shortcuts } from "../shortcuts.slint";
 import { Notice } from "../notice.slint";
 import { LocalMailUi } from "../local-mail.slint";
+import { FeedsUi } from "../feeds.slint";
 import { MovePickerUi } from "../dialogs/move-dialog.slint";
 import { DialogArea } from "../components/window-backdrop.slint";
 
@@ -403,6 +404,7 @@ export component MailView inherits FocusScope {
                 manage-accounts => {
                     root.open-settings("Accounts");
                 }
+                manage-feeds => { FeedsUi.open = true; }
                 account-settings(account-id) => { root.show-account-settings(account-id); }
                 add-shared-mailbox(account-id) => { root.add-shared-mailbox(account-id); }
             }
@@ -599,6 +601,7 @@ export component MailView inherits FocusScope {
                 manage-accounts => {
                     root.open-settings("Accounts");
                 }
+                manage-feeds => { FeedsUi.open = true; }
                 account-settings(account-id) => { root.show-account-settings(account-id); }
                 add-shared-mailbox(account-id) => { root.add-shared-mailbox(account-id); }
             }
@@ -843,6 +846,10 @@ export component MailView inherits FocusScope {
                 manage-accounts => {
                     root.folders-open = false;
                     root.open-settings("Accounts");
+                }
+                manage-feeds => {
+                    root.folders-open = false;
+                    FeedsUi.open = true;
                 }
                 account-settings(account-id) => {
                     root.folders-open = false;

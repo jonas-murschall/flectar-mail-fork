@@ -23,6 +23,12 @@ export global RuleChoices {
         @tr("rule field" => "Header"),
         @tr("rule field" => "Body"),
         @tr("rule field" => "Attachments"),
+        @tr("rule field" => "Date"),
+    ];
+    out property <[string]> date-ops: [
+        @tr("rule comparison" => "is before"),
+        @tr("rule comparison" => "is after"),
+        @tr("rule comparison" => "is on"),
     ];
     out property <[string]> text-ops: [
         @tr("rule comparison" => "contains"),
@@ -73,6 +79,8 @@ export global RuleChoices {
         @tr("Move to trash"),
         @tr("Move to spam"),
         @tr("Show in category"),
+        @tr("Forward to"),
+        @tr("Delete"),
     ];
     out property <[string]> actions-with-copy: [
         @tr("Move to folder"),
@@ -83,6 +91,8 @@ export global RuleChoices {
         @tr("Move to trash"),
         @tr("Move to spam"),
         @tr("Show in category"),
+        @tr("Forward to"),
+        @tr("Delete"),
         @tr("Copy to folder"),
     ];
 }
@@ -135,12 +145,14 @@ component RuleCondition inherits Rectangle {
     private property <bool> named-header: root.field == 7;
     private property <bool> body: root.field == 8;
     private property <bool> attachments: root.field == 9;
+    private property <bool> date: root.field == 10;
     // A mailing list and a header start with whether there is one.
     private property <bool> presence: root.field == 5 || root.named-header;
     private property <[string]> ops: root.size ? RuleChoices.size-ops
         : root.presence ? RuleChoices.list-ops
         : root.body ? RuleChoices.body-ops
-        : root.attachments ? RuleChoices.attachment-ops : RuleChoices.text-ops;
+        : root.attachments ? RuleChoices.attachment-ops
+        : root.date ? RuleChoices.date-ops : RuleChoices.text-ops;
     private property <bool> needs-value: !root.attachments && !(root.presence && root.op < 2);
     private property <bool> pattern: root.presence ? root.op >= 8
         : root.body ? root.op >= 2
@@ -232,8 +244,10 @@ component RuleAction inherits Rectangle {
     // Bound both ways to the action's row.
     in-out property <int> kind;
     in-out property <int> target;
+    in-out property <string> address;
     // Moves and copies file into folders, labels into labels.
-    private property <bool> to-folder: root.kind == 0 || root.kind == 8;
+    private property <bool> to-folder: root.kind == 0 || root.kind == 10;
+    private property <bool> to-address: root.kind == 8;
     private property <bool> to-label: root.kind == 1;
     private property <bool> to-tab: root.kind == 7;
     private property <bool> has-target: root.to-folder || root.to-label || root.to-tab;
@@ -271,7 +285,12 @@ component RuleAction inherits Rectangle {
                 vertical-alignment: center;
                 wrap: word-wrap;
             }
-            if !root.compact && !root.to-folder && !root.to-label : Rectangle { horizontal-stretch: 1; }
+            if !root.compact && root.to-address : LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.address;
+                placeholder-text: @tr("Address to forward to");
+            }
+            if !root.compact && !root.to-folder && !root.to-label && !root.to-address : Rectangle { horizontal-stretch: 1; }
             RemoveButton {
                 interactive: root.removable;
                 tooltip-text: @tr("Remove action {}", root.index + 1);
@@ -430,6 +449,7 @@ export component RuleEditor inherits Rectangle {
                         index: index;
                         kind <=> row.kind;
                         target <=> row.target;
+                        address <=> row.address;
                         compact: root.narrow;
                         removable: MailRules.actions.length > 1;
                     }

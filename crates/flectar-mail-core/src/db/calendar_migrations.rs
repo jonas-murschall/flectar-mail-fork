@@ -165,6 +165,7 @@ CREATE INDEX idx_calendar_actions_due
     Migration::Plain(include_str!("migrations/calendar_015_reads_by_index.sql")),
     Migration::TableRebuild(include_str!("migrations/calendar_016_jmap_calendars.sql")),
     Migration::Plain(include_str!("migrations/calendar_017_event_uid_lookup.sql")),
+    Migration::Plain(include_str!("migrations/calendar_018_tasks.sql")),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -422,6 +423,7 @@ mod tests {
             "jmap_calendars",
             "message_calendars",
             "pending_actions",
+            "tasks",
         ]
         .into_iter()
         .map(str::to_owned)

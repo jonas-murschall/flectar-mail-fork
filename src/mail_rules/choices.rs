@@ -21,7 +21,7 @@ pub(super) enum TabName {
 
 /// The fields the editor lists, in its order. Those that need the whole
 /// message come last.
-pub(super) const FIELDS: [RuleField; 10] = [
+pub(super) const FIELDS: [RuleField; 11] = [
     RuleField::From,
     RuleField::To,
     RuleField::Cc,
@@ -32,6 +32,7 @@ pub(super) const FIELDS: [RuleField; 10] = [
     RuleField::Header,
     RuleField::Body,
     RuleField::Attachments,
+    RuleField::Date,
 ];
 
 /// How text compares, in the editor's order: the comparison and whether it
@@ -64,6 +65,11 @@ pub(super) fn ops(field: RuleField) -> Vec<(RuleOp, bool)> {
             (RuleOp::Matches, true),
         ],
         RuleField::Attachments => vec![(RuleOp::Exists, false), (RuleOp::Exists, true)],
+        RuleField::Date => vec![
+            (RuleOp::Before, false),
+            (RuleOp::After, false),
+            (RuleOp::On, false),
+        ],
         _ => TEXT_OPS.to_vec(),
     }
 }
@@ -80,10 +86,12 @@ pub(super) enum Kind {
     Trash,
     Junk,
     ShowIn,
+    Forward,
+    Delete,
     Copy,
 }
 
-pub(super) const KINDS: [Kind; 9] = [
+pub(super) const KINDS: [Kind; 11] = [
     Kind::Move,
     Kind::Label,
     Kind::MarkRead,
@@ -92,6 +100,8 @@ pub(super) const KINDS: [Kind; 9] = [
     Kind::Trash,
     Kind::Junk,
     Kind::ShowIn,
+    Kind::Forward,
+    Kind::Delete,
     Kind::Copy,
 ];
 
@@ -106,6 +116,8 @@ pub(super) fn kind_of(action: &RuleAction) -> Kind {
         RuleAction::Trash => Kind::Trash,
         RuleAction::Junk => Kind::Junk,
         RuleAction::ShowIn { .. } => Kind::ShowIn,
+        RuleAction::Forward { .. } => Kind::Forward,
+        RuleAction::Delete => Kind::Delete,
     }
 }
 
@@ -621,6 +633,7 @@ mod tests {
         assert_eq!(index_of(&FIELDS, &RuleField::Header), 7);
         assert_eq!(index_of(&FIELDS, &RuleField::Body), 8);
         assert_eq!(index_of(&FIELDS, &RuleField::Attachments), 9);
+        assert_eq!(index_of(&FIELDS, &RuleField::Date), 10);
         assert_eq!(
             index_of(&ops(RuleField::Body), &(RuleOp::Matches, false)),
             2

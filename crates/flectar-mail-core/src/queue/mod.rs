@@ -530,6 +530,24 @@ async fn complete_on_device(ctx: &SyncCtx, action: &repo::actions::PendingAction
         }
         "delete_permanently" => crate::sync::finish_permanent_delete(ctx, action.message_id).await,
         // POP3 keeps no mark on the server; the answer is recorded here.
+        "forward" => {
+            let Some(message_id) = action.message_id else {
+                return Ok(());
+            };
+            let address = action.payload["address"]
+                .as_str()
+                .unwrap_or("")
+                .to_owned();
+            let account_id = action.account_id;
+            match ctx
+                .db
+                .read(move |conn| repo::accounts::get_config(conn, account_id))
+                .await?
+            {
+                Some(config) => crate::rules::send_forward(ctx, &config, message_id, &address).await,
+                None => Ok(()),
+            }
+        }
         "read_receipt" => {
             let account_id = action.account_id;
             match ctx
@@ -635,6 +653,13 @@ async fn execute_on_imap(
         }
         "add_label" => keyword_action(ctx, session, action, true).await,
         "remove_label" => keyword_action(ctx, session, action, false).await,
+        "forward" => {
+            let Some(message_id) = action.message_id else {
+                return Ok(());
+            };
+            let address = action.payload["address"].as_str().unwrap_or("");
+            crate::rules::send_forward(ctx, config, message_id, address).await
+        }
         "read_receipt" => read_receipt_on_imap(ctx, config, session, action).await,
         "append_sent" => append_sent_action(ctx, config, session, action).await,
         "remove_transferred" => remove_transferred(ctx, config, session, action).await,

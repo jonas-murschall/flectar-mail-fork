@@ -152,6 +152,10 @@ fn resolve(conn: &Connection, account_id: i64) -> Result<Vec<Rule>> {
                             folder: folder(role(roles::SPAM)?),
                         },
                         RuleAction::ShowIn { .. } => unreachable!("left out above"),
+                        RuleAction::Forward { address } => Action::Forward {
+                            address: address.clone(),
+                        },
+                        RuleAction::Delete => Action::Delete,
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;

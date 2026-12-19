@@ -131,6 +131,7 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
     callback compose;
     callback show-settings;
     callback manage-accounts;
+    callback manage-feeds;
     // An account heading's Account settings: Settings opens on that account.
     callback account-settings(int);
     // An Outlook account heading's Add shared mailbox: Settings opens on
@@ -623,6 +624,16 @@ export component MailSidebar inherits CollapsibleWorkspaceSidebar {
                         has-action: true;
                         action-tooltip: @tr("Add account");
                         action => { root.manage-accounts(); }
+                    }
+
+                    if entry.kind == SidebarRowKind.accounts-heading: SidebarGroupLabel {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        label: @tr("Feeds");
+                        has-action: true;
+                        action-tooltip: @tr("Manage feeds");
+                        action => { root.manage-feeds(); }
                     }
 
                     // Local mail is listed like an account, under its own

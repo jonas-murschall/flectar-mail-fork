@@ -3264,6 +3264,13 @@ async fn execute_action(
         }
         // RFC 9007 spells it in lowercase; a receipt goes after the mark,
         // as RFC 3503 asks of IMAP.
+        "forward" => {
+            let Some(message_id) = action.message_id else {
+                return Ok(());
+            };
+            let address = action.payload["address"].as_str().unwrap_or("");
+            return crate::rules::send_forward(ctx, config, message_id, address).await;
+        }
         "read_receipt" => {
             if let Some(remote_id) = linked_or_retry(&remote_id)? {
                 apply_message_mutation(

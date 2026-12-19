@@ -2352,6 +2352,8 @@ pub enum RuleField {
     Body,
     /// Whether files are attached.
     Attachments,
+    /// The message's date, as YYYY-MM-DD.
+    Date,
 }
 
 /// How a [`RuleCondition`] compares. Text is compared without regard to
@@ -2372,6 +2374,12 @@ pub enum RuleOp {
     Over,
     /// A size smaller than the value.
     Under,
+    /// A date before the value.
+    Before,
+    /// A date after the value.
+    After,
+    /// A date on the value's day.
+    On,
 }
 
 /// What a [`MailRule`] does with mail it matches. Mail is marked and
@@ -2400,6 +2408,12 @@ pub enum RuleAction {
     ShowIn {
         tab: String,
     },
+    /// Send a copy to this address.
+    Forward {
+        address: String,
+    },
+    /// Delete the message, not only move it to Trash.
+    Delete,
 }
 
 /// Where an account's rules run (#238), as last checked. The rules its

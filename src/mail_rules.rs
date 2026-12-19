@@ -471,6 +471,10 @@ impl Controller {
                         RuleAction::ShowIn { tab } => index_of(&editor.tabs, tab),
                         _ => 0,
                     },
+                    address: match action {
+                        RuleAction::Forward { address } => address.as_str().into(),
+                        _ => SharedString::new(),
+                    },
                 })
                 .collect::<Vec<_>>(),
         );
@@ -556,6 +560,7 @@ impl Controller {
     fn add_action(&self) {
         // Marking read is something every account can do.
         self.actions.push(RuleActionRow {
+            address: SharedString::new(),
             kind: index_of(&KINDS, &Kind::MarkRead),
             target: 0,
         });
@@ -738,6 +743,14 @@ impl Controller {
                         ));
                     }
                 }
+                RuleOp::Before | RuleOp::After | RuleOp::On => {
+                    if !flectar_mail_core::rules::is_valid_date(&value) {
+                        return Err(UiMessage::detail(
+                            "Condition {}: give a date as YYYY-MM-DD.",
+                            number,
+                        ));
+                    }
+                }
                 RuleOp::Matches => {
                     if value.is_empty() || !flectar_mail_core::rules::is_valid_pattern(&value) {
                         return Err(UiMessage::detail(
@@ -819,6 +832,21 @@ impl Controller {
                 Kind::ShowIn => RuleAction::ShowIn {
                     tab: editor.tabs.get(target).cloned().unwrap_or_else(|| "important".into()),
                 },
+                Kind::Forward => {
+                    let address = self
+                        .actions
+                        .row_data(usize::try_from(number - 1).unwrap_or(0))
+                        .map(|row| row.address.to_string())
+                        .unwrap_or_default();
+                    if !address.contains('@') {
+                        return Err(UiMessage::detail(
+                            "Action {}: enter the address to forward to.",
+                            number,
+                        ));
+                    }
+                    RuleAction::Forward { address }
+                }
+                Kind::Delete => RuleAction::Delete,
             });
         }
         if actions

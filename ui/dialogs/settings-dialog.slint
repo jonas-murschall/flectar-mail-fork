@@ -21,6 +21,7 @@ import { MessageColors } from "../message-colors.slint";
 import { MailAdvancedFields, MailPorts, MailSecurityFields, TrustedCertificateFields } from "../components/mail-security-fields.slint";
 import { OAuthBrowserHelp } from "../components/oauth-browser-help.slint";
 import { OAuthSetupDialog } from "oauth-setup-dialog.slint";
+import { FeedsUi } from "../feeds.slint";
 import { HorizontalBox, ScrollView, VerticalBox } from "std-widgets.slint";
 import { AccountProblem, AccountRow, CalendarConnectionRow, MailProfileRow, ProfileMemberRow, StorageUsageRow } from "../models.slint";
 import { AccountCalendars } from "../components/account-calendars.slint";
@@ -3468,6 +3469,7 @@ export component SettingsDialog inherits Rectangle {
                             padding-bottom: 32px;
                             spacing: 14px;
                             SettingsPageTitle { label: @tr("Accounts"); title-color: root.title-color; }
+                            Button { text: @tr("Feeds…"); clicked => { FeedsUi.open = true; } }
                             Text { height: max(root.compact ? 34px : 17px, self.preferred-height); text: @tr("Manage connected mailboxes and add providers. Drag an account to change its order everywhere."); color: root.secondary-text; font-size: TypeScale.secondary; wrap: word-wrap; }
                             if root.sync_status != "" : CopyableDiagnostic {
                                 text: root.sync_status;

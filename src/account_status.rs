@@ -123,7 +123,12 @@ impl AccountActivity {
             },
             reason: match phase {
                 Phase::Failed | Phase::Waiting => {
-                    account.sync_error.clone().unwrap_or_default().into()
+                    account
+                        .sync_error
+                        .as_deref()
+                        .map(flectar_mail_core::oauth::tokens::visible_sync_error)
+                        .unwrap_or_default()
+                        .into()
                 }
                 _ => SharedString::new(),
             },

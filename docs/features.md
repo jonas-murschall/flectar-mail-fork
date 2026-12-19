@@ -33,7 +33,9 @@ A closer look at what the [README](../README.md) summarizes.
 - [Reply reminders](#reply-reminders)
 - [Unsubscribing](#unsubscribing)
 - [Blocking senders](#blocking-senders)
+- [Feeds](#feeds)
 - [Rules](#rules)
+- [Tasks](#tasks)
 - [Importance](#importance)
 - [Read receipts](#read-receipts)
 - [Calendar invitations](#calendar-invitations)
@@ -1254,16 +1256,24 @@ mail. Flectar Mail Sync keeps the list the same on all your devices.
 **Unblock sender** in the same menu, or **Unblock** in Settings → Contacts →
 Blocked senders, stops it. Mail already in Spam stays there.
 
+## Feeds
+
+RSS 2.0 and Atom 1.0 feeds are folders of mail kept on this device. Add a feed, refresh it, or import an OPML list from **Feeds** in the sidebar. Each entry is filed once. Reading it marks it read, and a later refresh leaves that read state. Flectar Mail checks feeds on the same interval as mail, and only fetches a feed that is due.
+
+## Tasks
+
+The calendar shows a short list of local tasks. A task has a title and an optional day. Mark it done or remove it. Tasks stay on this device.
+
 ## Rules
 
 Rules sort new mail as it arrives in an Inbox. Make them in Settings → Rules,
 where Flectar Mail tries them from the top. A rule looks at the sender, the
 recipients, the subject, the mailing list, the size, any header such as
-X-Spam-Flag, the body or the attachments, and needs all or any of its
+X-Spam-Flag, the body, the attachments, or the date, and needs all or any of its
 conditions. Text is compared without regard to case, and a condition can also
 match a regular expression. The rule then moves, labels, stars, archives,
-trashes or junks the mail, marks it read, or shows it under Important, Other or
-another category, where the conversation stays. Accounts that keep a message in
+trashes, junks, forwards, or deletes the mail, marks it read, or shows it under Important, Other or
+another category, where the conversation stays. **Run on Inbox…** first says how many messages the rule matches, without changing them. Accounts that keep a message in
 several folders, such as JMAP accounts, can copy it too. Moving mail out of the
 Inbox ends the rules for it, and **Stop here** ends them after any rule.
 

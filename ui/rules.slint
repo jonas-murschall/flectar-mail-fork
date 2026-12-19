@@ -53,6 +53,8 @@ export struct RuleConditionRow {
 export struct RuleActionRow {
     kind: int,
     target: int,
+    // The address a forward sends to.
+    address: string,
 }
 
 export global MailRules {

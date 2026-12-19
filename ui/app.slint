@@ -103,6 +103,10 @@ import { BoundComposer, ComposerUi } from "components/composer-ui.slint";
 import { ComposerText } from "components/composer-fields.slint";
 export { ComposerUi } from "components/composer-ui.slint";
 import { FolderDialog } from "dialogs/folder-dialog.slint";
+import { FeedsDialog } from "dialogs/feeds-dialog.slint";
+import { FeedsUi } from "feeds.slint";
+export { FeedsUi, FeedRow } from "feeds.slint";
+export { TasksUi, TaskRow } from "tasks.slint";
 import { SavedSearchDialog } from "dialogs/saved-search-dialog.slint";
 import { SavedSearchUi } from "saved-searches.slint";
 import { MailboxWords } from "mailbox-words.slint";
@@ -3601,6 +3605,15 @@ export component AppWindow inherits Window {
         width: root.content-width;
         height: root.content-height;
         z: 15000;
+    }
+
+    if FeedsUi.open : FeedsDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 15000;
+        close => { FeedsUi.open = false; }
     }
 
     if root.folder-dialog-open : FolderDialog {

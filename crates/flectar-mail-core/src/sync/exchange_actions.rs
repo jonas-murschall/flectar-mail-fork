@@ -52,6 +52,13 @@ pub(crate) async fn execute(
         "delete_permanently" | "remove_transferred" => delete(ctx, client, action).await,
         "empty_trash" => empty_trash(ctx, config, client, action).await,
         "mark_folder_read" => mark_folder_read(ctx, config, client, action).await,
+        "forward" => {
+            let Some(message_id) = action.message_id else {
+                return Ok(());
+            };
+            let address = action.payload["address"].as_str().unwrap_or("");
+            crate::rules::send_forward(ctx, config, message_id, address).await
+        }
         "read_receipt" => read_receipt(ctx, config, client, action).await,
         // Exchange has no labels of an account's own, as Gmail and JMAP
         // keywords are: they stay this device's, as on IMAP servers that

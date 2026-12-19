@@ -1,0 +1,117 @@
+import { Button } from "../components/button.slint";
+import { LineEdit } from "../components/controls.slint";
+import { AppTheme, LayoutMetrics } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+import { FeedsUi } from "../feeds.slint";
+import { ScrollView, VerticalBox } from "std-widgets.slint";
+
+// Add, refresh, and remove RSS and Atom feeds. Each feed is a folder of
+// mail kept on this device.
+export component FeedsDialog inherits Rectangle {
+    in property <color> surface-color: AppTheme.surface;
+    in property <color> title-color: AppTheme.heading;
+    in property <color> muted-color: AppTheme.secondary;
+    callback close;
+
+    visible: FeedsUi.open;
+    background: AppTheme.scrim;
+    TouchArea { clicked => { root.close(); } }
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(520px, parent.width - 32px);
+        height: min(560px, parent.height - 32px);
+        border-radius: LayoutMetrics.corner-base * 1.4;
+        background: root.surface-color;
+        TouchArea { }
+        VerticalBox {
+            padding: 20px;
+            spacing: 12px;
+            Text {
+                text: @tr("Feeds");
+                color: root.title-color;
+                font-size: TypeScale.title-large;
+                font-weight: 600;
+            }
+            Text {
+                text: @tr("Each feed is a folder on this device. New entries arrive while Flectar Mail is open, and reading one marks it read.");
+                color: root.muted-color;
+                font-size: TypeScale.secondary;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    enabled: !FeedsUi.busy;
+                    text <=> FeedsUi.address;
+                    placeholder-text: @tr("https://example.com/feed.xml");
+                }
+                Button {
+                    text: @tr("Add feed");
+                    enabled: !FeedsUi.busy && FeedsUi.address != "";
+                    clicked => { FeedsUi.add(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    enabled: !FeedsUi.busy;
+                    text <=> FeedsUi.opml;
+                    placeholder-text: @tr("OPML subscription list");
+                }
+                Button {
+                    text: @tr("Import OPML");
+                    enabled: !FeedsUi.busy && FeedsUi.opml != "";
+                    clicked => { FeedsUi.import-opml(); }
+                }
+            }
+            if FeedsUi.error != "" : Text {
+                text: FeedsUi.error;
+                color: AppTheme.destructive-text;
+                font-size: TypeScale.secondary;
+                wrap: word-wrap;
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalBox {
+                    padding: 0px;
+                    spacing: 8px;
+                    for feed in FeedsUi.feeds : Rectangle {
+                        height: 64px;
+                        border-radius: LayoutMetrics.corner-base;
+                        background: AppTheme.surface;
+                        HorizontalLayout {
+                            padding: 8px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: feed.unread > 0 ? @tr("{} ({})", feed.title, feed.unread) : feed.title;
+                                    color: root.title-color;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: feed.error != "" ? feed.error : feed.url;
+                                    color: root.muted-color;
+                                    font-size: TypeScale.secondary;
+                                    overflow: elide;
+                                }
+                            }
+                            Button { text: @tr("Open"); clicked => { FeedsUi.open-folder(feed.folder-id); } }
+                            Button { text: @tr("Refresh"); enabled: !FeedsUi.busy; clicked => { FeedsUi.refresh(feed.id); } }
+                            Button { text: @tr("Remove"); enabled: !FeedsUi.busy; clicked => { FeedsUi.remove(feed.id); } }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: @tr("Refresh all"); enabled: !FeedsUi.busy; clicked => { FeedsUi.refresh-all(); } }
+                Button { text: @tr("Close"); clicked => { root.close(); } }
+            }
+        }
+    }
+}

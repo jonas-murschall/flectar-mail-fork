@@ -22,6 +22,8 @@ import { DateTimeFields } from "date-time-fields.slint";
 import { HideOnScroll, SlidingBars } from "hide-on-scroll.slint";
 import { PullToRefresh } from "pull-to-refresh.slint";
 import { Icons } from "../look.slint";
+import { TasksUi } from "../tasks.slint";
+import { LineEdit } from "controls.slint";
 
 // "+N more" under a day's lanes of bars. It lists all the day's events.
 component DayMoreButton inherits Rectangle {
@@ -1406,6 +1408,45 @@ export component FunctionalCalendarView inherits Rectangle {
         remove-event => {
             root.detail-open = false;
             root.delete-event(root.detail-event-id, "");
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: parent.height - 168px - root.navigation-cover;
+        width: min(280px, parent.width - 24px);
+        height: 156px;
+        z: 20;
+        border-radius: LayoutMetrics.corner-base;
+        background: root.surface-color;
+        border-width: 1px;
+        border-color: root.subtle-border-color;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            Text { text: @tr("Tasks"); color: root.title-color; font-size: TypeScale.secondary; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 4px;
+                LineEdit { horizontal-stretch: 1; text <=> TasksUi.title; placeholder-text: @tr("New task"); }
+                LineEdit { width: 108px; text <=> TasksUi.due-date; placeholder-text: @tr("YYYY-MM-DD"); }
+                Button { text: @tr("Add"); clicked => { TasksUi.add(); } }
+            }
+            if TasksUi.error != "" : Text { text: TasksUi.error; color: root.secondary-color; font-size: TypeScale.secondary; }
+            for task in TasksUi.tasks : HorizontalLayout {
+                spacing: 4px;
+                Button {
+                    text: task.done ? @tr("Done") : @tr("Open");
+                    clicked => { TasksUi.toggle(task.id, !task.done); }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: task.due-date == "" ? task.title : task.title + " · " + task.due-date;
+                    color: root.body-color;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                Button { text: @tr("Remove"); clicked => { TasksUi.remove(task.id); } }
+            }
         }
     }
 

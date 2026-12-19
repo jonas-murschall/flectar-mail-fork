@@ -1,0 +1,24 @@
+// Feeds followed on this device. Rust keeps the list up to date.
+export struct FeedRow {
+    id: int,
+    folder-id: int,
+    title: string,
+    url: string,
+    unread: int,
+    error: string,
+}
+
+export global FeedsUi {
+    in-out property <bool> open: false;
+    in property <[FeedRow]> feeds: [];
+    in-out property <string> address: "";
+    in-out property <string> opml: "";
+    in property <string> error: "";
+    in property <bool> busy: false;
+    callback add();
+    callback refresh(int);
+    callback refresh-all();
+    callback remove(int);
+    callback import-opml();
+    callback open-folder(int);
+}

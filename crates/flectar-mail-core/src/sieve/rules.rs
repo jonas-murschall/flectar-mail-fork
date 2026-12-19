@@ -65,6 +65,8 @@ pub(crate) enum Action {
     Label { keyword: String },
     MarkRead,
     Star,
+    Forward { address: String },
+    Delete,
 }
 
 /// A folder a rule files into.
@@ -248,6 +250,26 @@ fn test(condition: &RuleCondition, engine: &Engine, needs: &mut Needs) -> Result
             _ => return Err(Why::Pattern),
         },
         RuleField::Attachments => return Err(Why::Attachments),
+        RuleField::Date => {
+            needs.add(engine, "date")?;
+            needs.add(engine, "relational")?;
+            let day = value;
+            if chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err() {
+                return Err(Why::Value);
+            }
+            match condition.op {
+                RuleOp::Before => format!(
+                    "date :value \"lt\" \"date\" {}",
+                    string(day)
+                ),
+                RuleOp::On => format!("date :is \"date\" {}", string(day)),
+                RuleOp::After => format!(
+                    "date :value \"gt\" \"date\" {}",
+                    string(day)
+                ),
+                _ => return Err(Why::Value),
+            }
+        }
     };
     Ok(if condition.negate {
         format!("not {tested}")
@@ -389,6 +411,8 @@ fn commands(rule: &Rule, engine: &Engine, needs: &mut Needs) -> Result<Vec<Strin
     let mut flags = Vec::new();
     let mut copies = Vec::new();
     let mut file = None;
+    let mut forwards = Vec::new();
+    let mut discard = false;
     for action in &rule.actions {
         match action {
             Action::MarkRead => flags.push("\\Seen".to_owned()),
@@ -406,6 +430,13 @@ fn commands(rule: &Rule, engine: &Engine, needs: &mut Needs) -> Result<Vec<Strin
             }
             Action::Copy { folder } => copies.push(mailbox(folder, engine, needs)?),
             Action::Move { folder } => file = Some(mailbox(folder, engine, needs)?),
+            Action::Forward { address } => {
+                if !address.contains('@') {
+                    return Err(Why::Value);
+                }
+                forwards.push(address.clone());
+            }
+            Action::Delete => discard = true,
         }
     }
     let mut commands = Vec::new();
@@ -422,11 +453,17 @@ fn commands(rule: &Rule, engine: &Engine, needs: &mut Needs) -> Result<Vec<Strin
         needs.add(engine, "copy")?;
         commands.push(format!("fileinto :copy {copy}"));
     }
+    for address in &forwards {
+        commands.push(format!("redirect {}", string(address)));
+    }
     if let Some(file) = &file {
         needs.add(engine, "fileinto")?;
         commands.push(format!("fileinto {file}"));
     }
-    if rule.stop || file.is_some() {
+    if discard {
+        commands.push("discard".to_owned());
+    }
+    if rule.stop || file.is_some() || discard {
         commands.push("stop".to_owned());
     }
     Ok(commands)

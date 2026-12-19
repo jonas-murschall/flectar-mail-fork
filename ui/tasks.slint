@@ -1,0 +1,16 @@
+export struct TaskRow {
+    id: int,
+    title: string,
+    due-date: string,
+    done: bool,
+}
+
+export global TasksUi {
+    in property <[TaskRow]> tasks: [];
+    in-out property <string> title: "";
+    in-out property <string> due-date: "";
+    in property <string> error: "";
+    callback add();
+    callback toggle(int, bool);
+    callback remove(int);
+}

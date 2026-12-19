@@ -58,6 +58,8 @@ pub mod favicon;
 mod files_controller;
 #[cfg(all(linux_desktop, feature = "flatpak"))]
 mod flatpak_secrets;
+mod feeds_controller;
+mod tasks_controller;
 mod folder_roles;
 mod folder_visibility;
 mod han_fallback;
@@ -5760,6 +5762,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                     notifications::ui::core_ready(start_for_reader);
                     auto_replies::core_ready(&app, &startup_runtime, core.file_core());
                     mail_rules::core_ready(&startup_runtime, core.file_core());
+                    feeds_controller::core_ready(&app, &startup_runtime, core.file_core());
+                    tasks_controller::core_ready(&app, &startup_runtime, core.file_core());
                     network::watch_metered(core.file_core(), app.as_weak(), &startup_runtime);
                     translation::core_ready(core.file_core());
                     ai_features::core_ready();
@@ -7637,6 +7641,8 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     sidebar_views::install(&app, &state, &runtime);
     server_search::install(&app, &state, &runtime);
     mail_rules::install(&app, &state, &runtime, platform.external_urls.clone());
+    feeds_controller::install(&app, &runtime);
+    tasks_controller::install(&app, &runtime);
     invitation::install(&app, &state, &calendar_state, &runtime);
     event_from_message::install(&app, &state, &calendar_state, &runtime);
     event_reminder_choice::install(&app, &state, &runtime);
@@ -7947,9 +7953,14 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                         "Gmail can’t sign in with Google in this copy of the app. Add it with a Google app password instead.",
                     )
                 } else {
-                    UiMessage::plain("Add app keys in Sign-in settings to enable this provider.")
+                    UiMessage::plain(
+                        "Gmail and Outlook need a desktop app registration. Add the client ID in Sign-in settings.",
+                    )
                 },
             );
+            if !(provider == Provider::Gmail && crate::platform::app_signing().is_some()) {
+                app.set_oauth_setup_open(true);
+            }
             return;
         }
         app.set_oauth_authorization_url("".into());

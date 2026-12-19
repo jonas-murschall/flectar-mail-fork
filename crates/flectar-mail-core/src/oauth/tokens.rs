@@ -730,6 +730,45 @@ pub(crate) fn token_response_error(body: &str, rejected: &str, invalid: &str) ->
     CoreError::Auth(message)
 }
 
+/// A stored sync error, shortened when it is a known sign-in failure.
+pub fn visible_sync_error(message: &str) -> String {
+    if message.contains("invalid_client") {
+        "The sign-in app registration was rejected. Check the client ID.".into()
+    } else if message.contains("invalid_grant")
+        || message.contains("interaction_required")
+        || message.contains("consent_required")
+        || message.contains("NeedsReauth")
+        || message.contains("sign in again")
+    {
+        "Sign in again. The saved sign-in is no longer valid.".into()
+    } else if message.contains("temporarily unavailable") {
+        "The sign-in service is temporarily unavailable. Try again later.".into()
+    } else {
+        message.to_owned()
+    }
+}
+
+/// A short message for a refresh failure, without the provider's response.
+pub fn refresh_user_message(error: &CoreError) -> String {
+    match error {
+        CoreError::NeedsReauth => "Sign in again. The saved sign-in is no longer valid.".into(),
+        CoreError::Auth(message) if message.contains("invalid_client") => {
+            "The sign-in app registration was rejected. Check the client ID.".into()
+        }
+        CoreError::Auth(message)
+            if message.contains("invalid_grant")
+                || message.contains("interaction_required")
+                || message.contains("consent_required") =>
+        {
+            "Sign in again. The saved sign-in is no longer valid.".into()
+        }
+        CoreError::Network(message) if message.contains("temporarily unavailable") => {
+            "The sign-in service is temporarily unavailable. Try again later.".into()
+        }
+        other => other.to_string(),
+    }
+}
+
 /// Whether `message` is a refresh rejection from [`token_response_error`],
 /// with or without a recognized code.
 pub(crate) fn is_refresh_rejection(message: &str) -> bool {
@@ -1005,6 +1044,19 @@ mod tests {
         assert!(!token_error_requires_reauth(
             r#"{"error":"invalid_client"}"#
         ));
+    }
+
+    #[test]
+    fn refresh_messages_name_the_problem_without_the_response() {
+        let rejected = refresh_response_error(r#"{"error":"invalid_client"}"#, false);
+        assert_eq!(
+            refresh_user_message(&rejected),
+            "The sign-in app registration was rejected. Check the client ID."
+        );
+        assert_eq!(
+            refresh_user_message(&CoreError::NeedsReauth),
+            "Sign in again. The saved sign-in is no longer valid."
+        );
     }
 
     #[test]

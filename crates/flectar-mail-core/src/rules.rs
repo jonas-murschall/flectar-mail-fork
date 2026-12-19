@@ -45,6 +45,17 @@ pub fn is_valid_pattern(value: &str) -> bool {
     pattern(value).is_ok()
 }
 
+/// Whether `value` is a date a rule can compare, as YYYY-MM-DD.
+pub fn is_valid_date(value: &str) -> bool {
+    day_start(value).is_some()
+}
+
+/// The start of `YYYY-MM-DD`, in milliseconds since the epoch, UTC.
+fn day_start(value: &str) -> Option<i64> {
+    let date = chrono::NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d").ok()?;
+    Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis())
+}
+
 /// A size in KB as a condition writes it.
 fn kilobytes(value: &str) -> Option<i64> {
     value
@@ -61,6 +72,7 @@ pub fn op_fits(field: RuleField, op: RuleOp) -> bool {
         RuleField::MailingList | RuleField::Header => !matches!(op, RuleOp::Over | RuleOp::Under),
         RuleField::Body => matches!(op, RuleOp::Contains | RuleOp::Matches),
         RuleField::Attachments => op == RuleOp::Exists,
+        RuleField::Date => matches!(op, RuleOp::Before | RuleOp::After | RuleOp::On),
         RuleField::From
         | RuleField::To
         | RuleField::Cc
@@ -101,7 +113,11 @@ pub(crate) fn header_names(conn: &Connection, account_id: i64) -> Result<Vec<Str
 pub fn files_away(action: &RuleAction) -> bool {
     matches!(
         action,
-        RuleAction::Move { .. } | RuleAction::Archive | RuleAction::Trash | RuleAction::Junk
+        RuleAction::Move { .. }
+            | RuleAction::Archive
+            | RuleAction::Trash
+            | RuleAction::Junk
+            | RuleAction::Delete
     )
 }
 
@@ -148,6 +164,11 @@ pub(crate) fn check(conn: &Connection, rule: &MailRule) -> Result<()> {
             RuleOp::Contains | RuleOp::Is | RuleOp::StartsWith | RuleOp::EndsWith => {
                 if condition.value.trim().is_empty() {
                     return invalid("a condition has nothing to look for");
+                }
+            }
+            RuleOp::Before | RuleOp::After | RuleOp::On => {
+                if day_start(&condition.value).is_none() {
+                    return invalid("a date isn't YYYY-MM-DD");
                 }
             }
         }
@@ -209,7 +230,13 @@ pub(crate) fn check(conn: &Connection, rule: &MailRule) -> Result<()> {
             | RuleAction::Star
             | RuleAction::Archive
             | RuleAction::Trash
-            | RuleAction::Junk => {}
+            | RuleAction::Junk
+            | RuleAction::Delete => {}
+            RuleAction::Forward { address } => {
+                if !address.contains('@') || address.chars().any(char::is_whitespace) {
+                    return invalid("a forward needs an email address");
+                }
+            }
         }
     }
     Ok(())
@@ -232,6 +259,8 @@ pub(crate) struct Facts {
     pub body: Option<String>,
     /// Whether files are attached. None until that is known.
     pub attachments: Option<bool>,
+    /// Milliseconds since the epoch.
+    pub date: i64,
 }
 
 /// `text` lowercase, at most [`BODY_LIMIT`] of it.
@@ -338,9 +367,56 @@ impl Test {
                 }
             }
             RuleField::Attachments => facts.attachments?,
+            RuleField::Date => {
+                let start = day_start(&self.condition.value)?;
+                let end = start + 24 * 60 * 60 * 1000;
+                match self.condition.op {
+                    RuleOp::Before => facts.date < start,
+                    RuleOp::After => facts.date >= end,
+                    RuleOp::On => facts.date >= start && facts.date < end,
+                    _ => false,
+                }
+            }
         };
         Some(tested != self.condition.negate)
     }
+}
+
+/// Send a copy of `message_id` to `address`, as a rule's forward does.
+pub(crate) async fn send_forward(
+    ctx: &crate::sync::engine::SyncCtx,
+    config: &crate::models::AccountConfig,
+    message_id: i64,
+    address: &str,
+) -> Result<()> {
+    if !config.sends_mail() {
+        return Err(CoreError::Other(
+            "this account only receives mail, so a rule can't forward it".into(),
+        ));
+    }
+    let row = ctx
+        .db
+        .read(move |conn| repo::messages::get_row(conn, message_id))
+        .await?
+        .ok_or_else(|| CoreError::NotFound(format!("message {message_id}")))?;
+    let Some(path) = row.raw_path else {
+        return Err(CoreError::Other(
+            "the message isn't downloaded yet, so it can't be forwarded".into(),
+        ));
+    };
+    let original = tokio::fs::read(&path).await?;
+    let subject = row.subject;
+    let raw = format!(
+        "From: {from}\r\nTo: {address}\r\nSubject: Fwd: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: message/rfc822\r\n\r\n",
+        from = config.email,
+        subject = subject.replace(['\r', '\n'], " "),
+    )
+    .into_bytes()
+    .into_iter()
+    .chain(original)
+    .collect::<Vec<_>>();
+    let auth = crate::smtp::account_auth(ctx, config).await?;
+    crate::smtp::send_raw_from(config, &auth, Some(&config.email), &[address.to_owned()], &raw).await
 }
 
 /// A rule ready to test.
@@ -656,7 +732,7 @@ fn run(
             if apply(tx, thread_id, message_id, action)?.is_some() {
                 match action {
                     RuleAction::MarkRead => sorted.read = true,
-                    RuleAction::Trash | RuleAction::Junk => {
+                    RuleAction::Trash | RuleAction::Junk | RuleAction::Delete => {
                         sorted.filed = true;
                         sorted.unwanted = true;
                     }
@@ -682,7 +758,7 @@ fn inbox_facts(
     Ok(conn
         .query_row(
             "SELECT m.thread_id, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json,
-                    m.list_id, m.size, m.has_attachments
+                    m.list_id, m.size, m.has_attachments, m.date
              FROM messages m
              WHERE m.id = ?1 AND m.account_id = ?2 AND m.thread_id IS NOT NULL
                AND m.is_draft = 0 AND m.is_outgoing = 0
@@ -709,6 +785,7 @@ fn inbox_facts(
                         cc: repo::parse_addrs(&row.get::<_, String>(5)?, 5)?,
                         list_id: row.get(6)?,
                         size: row.get(7)?,
+                        date: row.get(9)?,
                         ..Facts::default()
                     },
                     row.get(8)?,
@@ -748,8 +825,44 @@ fn apply(
         RuleAction::Trash => (ActionKind::Trash, None),
         RuleAction::Junk => (ActionKind::Spam, None),
         RuleAction::ShowIn { .. } => unreachable!("shown in a tab above"),
+        RuleAction::Forward { address } => {
+            let account_id: i64 = tx.query_row(
+                "SELECT account_id FROM messages WHERE id = ?1",
+                [message_id],
+                |row| row.get(0),
+            )?;
+            let action_id = repo::actions::enqueue(
+                tx,
+                account_id,
+                "forward",
+                Some(message_id),
+                Some(thread_id),
+                &serde_json::json!({ "address": address }),
+                None,
+            )?;
+            return Ok(Some(vec![action_id]));
+        }
+        RuleAction::Delete => {
+            // Permanent deletion runs on mail already in Trash.
+            let trashed = apply(tx, thread_id, message_id, &RuleAction::Trash)?;
+            let deleted =
+                apply_kind(tx, thread_id, message_id, ActionKind::DeletePermanently, None)?;
+            let mut ids = trashed.unwrap_or_default();
+            ids.extend(deleted.unwrap_or_default());
+            return Ok(Some(ids));
+        }
     };
-    match crate::apply_thread_action_in(tx, thread_id, Some(&[message_id]), kind, params.as_ref()) {
+    apply_kind(tx, thread_id, message_id, kind, params.as_ref())
+}
+
+fn apply_kind(
+    tx: &Transaction,
+    thread_id: i64,
+    message_id: i64,
+    kind: ActionKind,
+    params: Option<&ActionParams>,
+) -> Result<Option<Vec<i64>>> {
+    match crate::apply_thread_action_in(tx, thread_id, Some(&[message_id]), kind, params) {
         Ok(queued) => Ok(Some(
             queued.into_iter().map(|(action_id, _)| action_id).collect(),
         )),

@@ -137,9 +137,10 @@ pub(super) fn resolve(conn: &Connection, account_id: i64) -> Result<Vec<Rule>> {
                     RuleAction::MarkRead => Action::MarkRead,
                     RuleAction::Label { .. } => Action::Not(RuleHereWhy::Label),
                     // Inbox rules can't flag mail, and copies are JMAP's.
-                    RuleAction::Star | RuleAction::Copy { .. } => {
-                        Action::Not(RuleHereWhy::Unsupported)
-                    }
+                    RuleAction::Star
+                    | RuleAction::Copy { .. }
+                    | RuleAction::Forward { .. }
+                    | RuleAction::Delete => Action::Not(RuleHereWhy::Unsupported),
                 });
             }
             Ok(Rule {
@@ -204,6 +205,7 @@ fn condition(condition: &RuleCondition) -> std::result::Result<Condition, RuleHe
             return Err(RuleHereWhy::Address);
         }
         (RuleField::Attachments, _) => return Err(RuleHereWhy::Attachments),
+        (RuleField::Date, _) => return Err(RuleHereWhy::Unsupported),
         (RuleField::Size, _) => return Err(RuleHereWhy::Size),
         (RuleField::Subject | RuleField::Header | RuleField::MailingList | RuleField::Body, _) => {
             return Err(RuleHereWhy::Text);

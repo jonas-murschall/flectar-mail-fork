@@ -4927,6 +4927,13 @@ async fn apply_action(
             }
             return super::finish_permanent_delete(ctx, action.message_id).await;
         }
+        "forward" => {
+            let Some(message_id) = action.message_id else {
+                return Ok(());
+            };
+            let address = action.payload["address"].as_str().unwrap_or("");
+            return crate::rules::send_forward(ctx, config, message_id, address).await;
+        }
         "snooze" | "unsnooze" | "show_in" => return Ok(()),
         // Gmail keeps no mark for an answered request; this device recorded
         // it. Gmail files what it sends in Sent, as it does every message.

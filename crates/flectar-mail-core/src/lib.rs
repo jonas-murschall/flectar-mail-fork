@@ -22,6 +22,7 @@ mod event_edit;
 mod event_editor;
 mod event_reminders;
 pub mod events;
+pub mod feeds;
 pub mod exchange;
 mod file_io;
 pub mod files;
@@ -70,6 +71,7 @@ pub mod signatures;
 pub mod smime;
 pub mod smtp;
 pub mod sync;
+pub mod tasks;
 mod transfer;
 pub mod translate;
 pub mod unsubscribe;
@@ -758,7 +760,7 @@ fn folder_exists() -> CoreError {
 /// Files a new folder of mail kept only on this device, local mail's or a
 /// POP3 account's, in `parent` (its id and path) or at the top. Returns its
 /// id.
-fn insert_device_folder(
+pub(crate) fn insert_device_folder(
     tx: &rusqlite::Transaction<'_>,
     account_id: i64,
     parent: Option<(i64, &str)>,
@@ -1767,6 +1769,12 @@ impl Core {
         {
             let c = core.clone();
             tokio::spawn(async move { c.html_bodies_loop().await });
+        }
+
+        // RSS and Atom feeds, fetched on the same interval as mail checks.
+        {
+            let c = core.clone();
+            tokio::spawn(async move { feeds::run_loop(c).await });
         }
 
         Ok(core)

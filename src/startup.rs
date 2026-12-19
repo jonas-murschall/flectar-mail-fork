@@ -430,7 +430,12 @@ pub(crate) fn apply_warm_start_snapshot(
                 provider: account.provider.as_str().into(),
                 mail_protocol: account.mail_protocol.as_str().into(),
                 status: account.sync_state.as_str().into(),
-                sync_error: account.sync_error.as_deref().unwrap_or_default().into(),
+                sync_error: account
+                    .sync_error
+                    .as_deref()
+                    .map(flectar_mail_core::oauth::tokens::visible_sync_error)
+                    .unwrap_or_default()
+                    .into(),
                 checked_day,
                 checked_at: checked_at.into(),
                 initials: avatar_initials(name).into(),

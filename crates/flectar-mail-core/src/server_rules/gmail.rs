@@ -143,7 +143,10 @@ fn labels(
                 }
             }
             // A filter can't send mail to Spam, and copies are JMAP's.
-            RuleAction::Junk | RuleAction::Copy { .. } => {
+            RuleAction::Junk
+            | RuleAction::Copy { .. }
+            | RuleAction::Forward { .. }
+            | RuleAction::Delete => {
                 return Ok(Err(RuleHereWhy::Unsupported));
             }
         }
@@ -242,6 +245,7 @@ fn size(condition: &RuleCondition) -> std::result::Result<Value, RuleHereWhy> {
     match condition.field {
         RuleField::Size => {}
         RuleField::Attachments => return Err(RuleHereWhy::Attachments),
+        RuleField::Date => return Err(RuleHereWhy::Unsupported),
         _ => return Err(RuleHereWhy::Text),
     }
     let bytes = condition
