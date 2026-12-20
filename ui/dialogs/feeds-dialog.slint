@@ -19,10 +19,11 @@ export component FeedsDialog inherits Rectangle {
     panel := Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: min(520px, parent.width - 32px);
-        height: min(560px, parent.height - 32px);
+        width: min(640px, parent.width - 32px);
+        height: min(620px, parent.height - 32px);
         border-radius: LayoutMetrics.corner-base * 1.4;
         background: root.surface-color;
+        clip: true;
         TouchArea { }
         VerticalBox {
             padding: 20px;
@@ -48,6 +49,7 @@ export component FeedsDialog inherits Rectangle {
                     placeholder-text: @tr("https://example.com/feed.xml");
                 }
                 Button {
+                    width: self.content-width;
                     text: @tr("Add feed");
                     enabled: !FeedsUi.busy && FeedsUi.address != "";
                     clicked => { FeedsUi.add(); }
@@ -59,9 +61,16 @@ export component FeedsDialog inherits Rectangle {
                     horizontal-stretch: 1;
                     enabled: !FeedsUi.busy;
                     text <=> FeedsUi.opml;
-                    placeholder-text: @tr("OPML subscription list");
+                    placeholder-text: @tr("OPML XML, file path, or URL");
                 }
                 Button {
+                    width: self.content-width;
+                    text: @tr("Choose file");
+                    enabled: !FeedsUi.busy;
+                    clicked => { FeedsUi.choose-opml(); }
+                }
+                Button {
+                    width: self.content-width;
                     text: @tr("Import OPML");
                     enabled: !FeedsUi.busy && FeedsUi.opml != "";
                     clicked => { FeedsUi.import-opml(); }
@@ -79,29 +88,30 @@ export component FeedsDialog inherits Rectangle {
                     padding: 0px;
                     spacing: 8px;
                     for feed in FeedsUi.feeds : Rectangle {
-                        height: 64px;
+                        height: 96px;
                         border-radius: LayoutMetrics.corner-base;
                         background: AppTheme.surface;
-                        HorizontalLayout {
+                        VerticalLayout {
                             padding: 8px;
-                            spacing: 8px;
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                Text {
-                                    text: feed.unread > 0 ? @tr("{} ({})", feed.title, feed.unread) : feed.title;
-                                    color: root.title-color;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: feed.error != "" ? feed.error : feed.url;
-                                    color: root.muted-color;
-                                    font-size: TypeScale.secondary;
-                                    overflow: elide;
-                                }
+                            spacing: 6px;
+                            Text {
+                                text: feed.unread > 0 ? @tr("{} ({})", feed.title, feed.unread) : feed.title;
+                                color: root.title-color;
+                                overflow: elide;
                             }
-                            Button { text: @tr("Open"); clicked => { FeedsUi.open-folder(feed.folder-id); } }
-                            Button { text: @tr("Refresh"); enabled: !FeedsUi.busy; clicked => { FeedsUi.refresh(feed.id); } }
-                            Button { text: @tr("Remove"); enabled: !FeedsUi.busy; clicked => { FeedsUi.remove(feed.id); } }
+                            Text {
+                                text: feed.error != "" ? feed.error : feed.url;
+                                color: root.muted-color;
+                                font-size: TypeScale.secondary;
+                                overflow: elide;
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                Button { width: self.content-width; text: @tr("Open"); clicked => { FeedsUi.open-folder(feed.folder-id); } }
+                                Button { width: self.content-width; text: @tr("Refresh"); enabled: !FeedsUi.busy; clicked => { FeedsUi.refresh(feed.id); } }
+                                Button { width: self.content-width; text: @tr("Remove"); enabled: !FeedsUi.busy; clicked => { FeedsUi.remove(feed.id); } }
+                            }
                         }
                     }
                 }
@@ -109,8 +119,17 @@ export component FeedsDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: @tr("Refresh all"); enabled: !FeedsUi.busy; clicked => { FeedsUi.refresh-all(); } }
-                Button { text: @tr("Close"); clicked => { root.close(); } }
+                Button {
+                    width: self.content-width;
+                    text: @tr("Refresh all");
+                    enabled: !FeedsUi.busy;
+                    clicked => { FeedsUi.refresh-all(); }
+                }
+                Button {
+                    width: self.content-width;
+                    text: @tr("Close");
+                    clicked => { root.close(); }
+                }
             }
         }
     }

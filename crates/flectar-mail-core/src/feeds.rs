@@ -3,7 +3,8 @@
 //! Each feed is a folder under the local account. An entry is filed once,
 //! as a message, so reading it uses the same list and reader as mail. A
 //! later fetch of the same entry leaves that message, and its read state,
-//! as it is.
+//! as it is, unless the stored message is only its title and link and the
+//! feed now carries the article.
 
 use crate::db::repo;
 use crate::error::{CoreError, Result};
@@ -99,6 +100,22 @@ pub fn parse_feed(xml: &str) -> Result<ParsedFeed> {
                     && item.link.is_none()
                 {
                     item.link = attr(&start, b"href");
+                }
+                // Nested markup inside a description is the article, not
+                // further feed fields. Read it as one piece, including CDATA.
+                if current.is_some() && is_body_field(&name) {
+                    let end = start.to_end().into_owned();
+                    let check = reader.config().check_end_names;
+                    reader.config_mut().check_end_names = false;
+                    let captured = reader.read_text(end.name());
+                    reader.config_mut().check_end_names = check;
+                    let raw = captured.map_err(|error| {
+                        CoreError::Other(format!("the feed could not be read: {error}"))
+                    })?;
+                    if let Some(item) = current.as_mut() {
+                        item.take_html(&name, &decode_feed_html(raw.as_ref()));
+                    }
+                    continue;
                 }
                 path.push(name);
                 text.clear();
@@ -214,13 +231,13 @@ pub fn item_message(feed_title: &str, feed_id: i64, item: &FeedItem) -> Vec<u8> 
         .as_deref()
         .filter(|author| !author.is_empty())
         .unwrap_or(feed_title);
-    let mut body = crate::mime::sanitize_html(&item.html);
+    let mut body = article_html(&item.html);
+    if body.trim().is_empty() {
+        body = format!("<p>{}</p>", escape_html(&item.title));
+    }
     if let Some(link) = item.link.as_deref().filter(|link| safe_link(link)) {
         let href = escape_html(link);
         body.push_str(&format!("<p><a href=\"{href}\">{href}</a></p>"));
-    }
-    if body.trim().is_empty() {
-        body = format!("<p>{}</p>", escape_html(&item.title));
     }
     format!(
         "From: {from}\r\nSubject: {subject}\r\nDate: {date}\r\nMessage-ID: <{message_id}>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{body}\r\n",
@@ -340,7 +357,9 @@ impl Core {
     }
 
     /// Follow every feed an OPML list names and that is not followed yet.
-    pub async fn import_opml(&self, xml: String) -> Result<usize> {
+    /// `source` is the list itself, a file path, or an http or https address.
+    pub async fn import_opml(&self, source: String) -> Result<usize> {
+        let xml = read_opml_source(&source).await?;
         if xml.len() > MAX_OPML_BYTES {
             return Err(CoreError::Other("the OPML file is too large".into()));
         }
@@ -469,6 +488,9 @@ impl Core {
                 })
                 .await?;
             if known {
+                if !item.html.trim().is_empty() {
+                    self.refresh_thin_entry(feed_id, &feed.title, item).await?;
+                }
                 continue;
             }
             let raw = item_message(&feed.title, feed_id, item);
@@ -527,6 +549,54 @@ impl Core {
                 .emit(crate::events::CoreEvent::MailUpdated { thread_ids: vec![] });
         }
         Ok(filed)
+    }
+
+    /// Fill in an entry that was stored with only its title and link, once
+    /// the feed carries the article. The read state stays as it is.
+    async fn refresh_thin_entry(&self, feed_id: i64, feed_title: &str, item: &FeedItem) -> Result<()> {
+        let item_id = item.id.clone();
+        let stored = self
+            .db
+            .read(move |conn| {
+                Ok(conn
+                    .query_row(
+                        "SELECT m.id, m.raw_path, b.html_body, b.text_body, m.subject
+                         FROM feed_items fi
+                         JOIN messages m ON m.id = fi.message_id
+                         LEFT JOIN message_bodies b ON b.message_id = m.id
+                         WHERE fi.feed_id = ?1 AND fi.item_id = ?2",
+                        rusqlite::params![feed_id, item_id],
+                        |row| {
+                            Ok((
+                                row.get::<_, i64>(0)?,
+                                row.get::<_, Option<String>>(1)?,
+                                row.get::<_, Option<String>>(2)?,
+                                row.get::<_, Option<String>>(3)?,
+                                row.get::<_, String>(4)?,
+                            ))
+                        },
+                    )
+                    .optional()?)
+            })
+            .await?;
+        let Some((message_id, Some(raw_path), html, text, subject)) = stored else {
+            return Ok(());
+        };
+        let shown = html.as_deref().or(text.as_deref()).unwrap_or("");
+        if !only_title_and_link(shown, &subject, item.link.as_deref()) {
+            return Ok(());
+        }
+        let raw = item_message(feed_title, feed_id, item);
+        tokio::fs::write(&raw_path, &raw)
+            .await
+            .map_err(|error| CoreError::Other(format!("the feed entry could not be updated: {error}")))?;
+        let parsed = crate::sync::ingest::parse_or_text(&raw);
+        self.db
+            .write(move |conn| crate::sync::ingest::store_body(conn, message_id, &raw_path, &parsed).map(|_| ()))
+            .await?;
+        self.bus
+            .emit(crate::events::CoreEvent::MailUpdated { thread_ids: vec![] });
+        Ok(())
     }
 
     async fn feed_info(&self, feed_id: i64) -> Result<FeedInfo> {
@@ -653,6 +723,7 @@ struct ItemBuild {
     author: Option<String>,
     published: Option<String>,
     html: String,
+    html_rank: u8,
 }
 
 impl ItemBuild {
@@ -671,12 +742,26 @@ impl ItemBuild {
             "pubdate" | "published" | "updated" | "date" if self.published.is_none() => {
                 self.published = Some(value.to_owned());
             }
-            "encoded" | "content" | "description" | "summary"
-                if self.html.is_empty() || name == "encoded" || name == "content" =>
-            {
-                self.html = value.to_owned();
-            }
+            "encoded" | "content" | "description" | "summary" => self.take_html(name, value),
             _ => {}
+        }
+    }
+
+    /// `content:encoded` and Atom `content` replace a summary. A later
+    /// summary does not replace an article already taken.
+    fn take_html(&mut self, name: &str, value: &str) {
+        let value = value.trim();
+        if value.is_empty() {
+            return;
+        }
+        let rank = if matches!(name, "encoded" | "content") {
+            2
+        } else {
+            1
+        };
+        if self.html.is_empty() || rank >= self.html_rank {
+            self.html = value.to_owned();
+            self.html_rank = rank;
         }
     }
 
@@ -768,6 +853,120 @@ fn escape_html(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn is_body_field(name: &str) -> bool {
+    matches!(name, "encoded" | "content" | "description" | "summary")
+}
+
+/// The article text of one entry. CDATA is unwrapped, and markup that the
+/// feed escaped as text is turned back into tags.
+fn decode_feed_html(raw: &str) -> String {
+    let mut value = raw.trim().to_owned();
+    if let Some(inner) = value
+        .strip_prefix("<![CDATA[")
+        .and_then(|rest| rest.strip_suffix("]]>"))
+    {
+        value = inner.trim().to_owned();
+    }
+    if !value.contains('<') && value.contains("&lt;") {
+        if let Ok(unescaped) = quick_xml::escape::unescape(&value) {
+            value = unescaped.into_owned();
+        }
+    }
+    value
+}
+
+fn article_html(html: &str) -> String {
+    let html = html.trim();
+    if html.is_empty() {
+        return String::new();
+    }
+    if html.contains('<') {
+        crate::mime::sanitize_html(html)
+    } else {
+        let escaped = escape_html(html);
+        format!(
+            "<p>{}</p>",
+            escaped.replace("\r\n", "\n").replace("\n\n", "</p><p>").replace('\n', "<br>")
+        )
+    }
+}
+
+fn plain_text(html: &str) -> String {
+    let mut text = String::new();
+    let mut in_tag = false;
+    for character in html.chars() {
+        match character {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(character),
+            _ => {}
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether a stored entry is only its title and its link, so a later fetch
+/// that now has the article can replace it.
+fn only_title_and_link(stored: &str, title: &str, link: Option<&str>) -> bool {
+    let mut rest = plain_text(stored);
+    let title = title.trim();
+    if !title.is_empty() {
+        rest = rest.replace(title, "");
+    }
+    if let Some(link) = link {
+        rest = rest.replace(link, "");
+    }
+    rest.chars().filter(|character| !character.is_whitespace()).count() < 8
+}
+
+/// The OPML list itself, the file at a path, or the document at an address.
+async fn read_opml_source(source: &str) -> Result<String> {
+    let source = source.trim();
+    if source.is_empty() {
+        return Err(CoreError::Other(
+            "paste an OPML list, a file path, or an address".into(),
+        ));
+    }
+    if source.starts_with('<') {
+        if source.len() > MAX_OPML_BYTES {
+            return Err(CoreError::Other("the OPML file is too large".into()));
+        }
+        return Ok(source.to_owned());
+    }
+    if source.starts_with("http://") || source.starts_with("https://") {
+        let url = checked_feed_url(source)?;
+        let fetched = fetch_feed(&url, None, None).await?;
+        let body = fetched.body.ok_or_else(|| {
+            CoreError::Other("the OPML address returned no document".into())
+        })?;
+        if body.len() > MAX_OPML_BYTES {
+            return Err(CoreError::Other("the OPML file is too large".into()));
+        }
+        return Ok(body);
+    }
+    let path = opml_path(source)?;
+    let meta = tokio::fs::metadata(&path).await.map_err(|_| {
+        CoreError::Other("the OPML file could not be read".into())
+    })?;
+    if meta.len() > MAX_OPML_BYTES as u64 {
+        return Err(CoreError::Other("the OPML file is too large".into()));
+    }
+    tokio::fs::read_to_string(&path)
+        .await
+        .map_err(|_| CoreError::Other("the OPML file could not be read".into()))
+}
+
+fn opml_path(source: &str) -> Result<std::path::PathBuf> {
+    if source.starts_with("file:") {
+        let url = url::Url::parse(source)
+            .map_err(|_| CoreError::Other("the OPML file path isn't valid".into()))?;
+        return url
+            .to_file_path()
+            .map_err(|_| CoreError::Other("the OPML file path isn't valid".into()));
+    }
+    Ok(std::path::PathBuf::from(source))
+}
+
 // Used by the feed loop spawned at startup.
 pub(crate) async fn run_loop(core: Core) {
     core.feed_loop().await;
@@ -813,6 +1012,28 @@ mod tests {
         assert_eq!(atom.title, "Example atom");
         assert_eq!(atom.items[0].id, "tag:example.test,2026:atom");
         assert_eq!(atom.items[0].link.as_deref(), Some("https://example.test/atom"));
+        assert!(rss.items[0].html.contains("Hello from the feed."));
+        assert!(atom.items[0].html.contains("Atom body"));
+    }
+
+    #[test]
+    fn reads_article_markup_inside_a_description() {
+        let rss = r#"<?xml version="1.0"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+<title>Example news</title>
+<item>
+<title>Marked story</title>
+<link>https://example.test/marked</link>
+<guid>story-html</guid>
+<description><p>The article itself.</p></description>
+<content:encoded><![CDATA[<p>Full article text.</p>]]></content:encoded>
+</item>
+</channel></rss>"#;
+        let feed = parse_feed(rss).unwrap();
+        assert!(feed.items[0].html.contains("Full article text."), "{}", feed.items[0].html);
+        let message = String::from_utf8(item_message("Example news", 1, &feed.items[0])).unwrap();
+        assert!(message.contains("Full article text."), "{message}");
+        assert!(message.contains("https://example.test/marked"), "{message}");
     }
 
     #[test]
@@ -862,5 +1083,80 @@ mod tests {
         let feeds = core.list_feeds().await.unwrap();
         assert_eq!(feeds.len(), 1);
         assert_eq!(feeds[0].title, "Example news");
+    }
+
+    #[tokio::test]
+    async fn imports_opml_from_a_file_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("feeds.opml");
+        std::fs::write(
+            &path,
+            r#"<?xml version="1.0"?><opml version="2.0"><body>
+<outline text="News" xmlUrl="https://example.test/rss.xml"/>
+</body></opml>"#,
+        )
+        .unwrap();
+        let xml = read_opml_source(path.to_str().unwrap()).await.unwrap();
+        let feeds = parse_opml(&xml).unwrap();
+        assert_eq!(feeds, vec![("News".into(), "https://example.test/rss.xml".into())]);
+    }
+
+    #[tokio::test]
+    async fn a_later_fetch_fills_in_an_entry_that_was_only_a_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(crate::config::Paths::for_tests(tmp.path()))
+            .await
+            .unwrap();
+        let feed_id = core
+            .store_new_feed("https://example.test/rss.xml", "Example news")
+            .await
+            .unwrap();
+        let thin = r#"<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<title>Example news</title>
+<item>
+<title>First story</title>
+<link>https://example.test/first</link>
+<guid>story-1</guid>
+</item>
+</channel></rss>"#;
+        assert_eq!(core.ingest_feed_document(feed_id, thin).await.unwrap(), 1);
+        let folder_id = core.feed_info(feed_id).await.unwrap().folder_id;
+        core.db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE messages SET is_read = 1 WHERE folder_id = ?1",
+                    [folder_id],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let full = r#"<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<title>Example news</title>
+<item>
+<title>First story</title>
+<link>https://example.test/first</link>
+<guid>story-1</guid>
+<description><p>The article itself.</p></description>
+</item>
+</channel></rss>"#;
+        assert_eq!(core.ingest_feed_document(feed_id, full).await.unwrap(), 0);
+        let body = core
+            .db
+            .read(move |conn| {
+                Ok(conn.query_row(
+                    "SELECT html_body FROM message_bodies WHERE message_id = (
+                        SELECT id FROM messages WHERE folder_id = ?1)",
+                    [folder_id],
+                    |row| row.get::<_, Option<String>>(0),
+                )?)
+            })
+            .await
+            .unwrap()
+            .unwrap_or_default();
+        assert!(body.contains("The article itself."), "{body}");
+        assert_eq!(core.feed_info(feed_id).await.unwrap().unread, 0);
     }
 }

@@ -61,6 +61,30 @@ pub(super) fn install(app: &AppWindow, runtime: &tokio::runtime::Handle) {
             run(&app, &runtime, async move |core| core.import_opml(xml).await.map(|_| ()));
         }
     });
+    app.global::<FeedsUi>().on_choose_opml({
+        let runtime = runtime.clone();
+        let weak = weak.clone();
+        move || {
+            let weak = weak.clone();
+            let runtime = runtime.clone();
+            let _ = slint::spawn_local(async move {
+                let Some(file) = rfd::AsyncFileDialog::new()
+                    .set_title("Import OPML")
+                    .add_filter("OPML", &["opml", "xml"])
+                    .pick_file()
+                    .await
+                else {
+                    return;
+                };
+                let Some(app) = weak.upgrade() else { return };
+                let path = file.path().to_string_lossy().into_owned();
+                app.global::<FeedsUi>().set_opml(path.clone().into());
+                run(&app, &runtime, async move |core| {
+                    core.import_opml(path).await.map(|_| ())
+                });
+            });
+        }
+    });
     app.global::<FeedsUi>().on_open_folder(move |folder_id| {
         let Some(app) = weak.upgrade() else { return };
         app.global::<FeedsUi>().set_open(false);
@@ -105,6 +129,7 @@ where
         match task.await {
             Ok((Ok(()), feeds)) => {
                 ui.set_address(SharedString::new());
+                ui.set_opml(SharedString::new());
                 show(&app, feeds);
             }
             Ok((Err(error), feeds)) => {

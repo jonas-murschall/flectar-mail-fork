@@ -66,6 +66,7 @@ where
         match task.await {
             Ok((Ok(()), tasks)) => {
                 app.global::<TasksUi>().set_title(SharedString::new());
+                app.global::<TasksUi>().set_due_date(SharedString::new());
                 app.global::<TasksUi>().set_error(SharedString::new());
                 show(&app, tasks);
             }
@@ -92,7 +93,6 @@ fn reload(app: &AppWindow, runtime: &tokio::runtime::Handle) {
 fn show(app: &AppWindow, tasks: Vec<flectar_mail_core::db::repo::tasks::Task>) {
     let rows = tasks
         .into_iter()
-        .take(4)
         .map(|task| TaskRow {
             id: i32::try_from(task.id).unwrap_or(0),
             title: task.title.into(),

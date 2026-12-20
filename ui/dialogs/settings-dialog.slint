@@ -709,6 +709,7 @@ export component SettingsDialog inherits Rectangle {
     // through their own document provider and hide the setting.
     in-out property <bool> download_directory_available: false;
     in-out property <bool> custom_oauth_open: false;
+    private property <string> provider-setup-error: "";
     in-out property <bool> account_form_open: false;
     private property <bool> account_editing: false;
     // An edit left without a password keeps the saved one, unless the
@@ -859,6 +860,23 @@ export component SettingsDialog inherits Rectangle {
     function sign-in-ready(provider: string) -> bool {
         return provider == "gmail" ? root.google_oauth_available
             : provider == "microsoft" ? root.microsoft_oauth_available : true;
+    }
+    function explain-missing-sign-in(provider: string) {
+        if provider == "gmail" && root.google_oauth_available { return; }
+        if provider == "microsoft" && root.microsoft_oauth_available { return; }
+        if root.account_setup_in_progress || root.oauth_in_progress || root.oauth_settings_saving { return; }
+        root.provider-setup-error = provider == "gmail"
+            ? (root.google-keys-help
+                ? @tr("Gmail sign-in needs app keys. Add them in Sign-in settings.")
+                : @tr("Gmail can’t sign in with Google in this copy of the app. Add it with a Google app password instead."))
+            : @tr("Outlook sign-in needs an app key. Add it in Sign-in settings.");
+        if provider == "microsoft" || root.google-keys-help {
+            if root.phone-app {
+                root.oauth-setup-open = true;
+            } else {
+                root.custom_oauth_open = true;
+            }
+        }
     }
     callback set-remote-images(bool);
     pure callback make_account_transfer(string) -> data-transfer;
@@ -1275,7 +1293,7 @@ export component SettingsDialog inherits Rectangle {
                 + " " + root.general-card-terms(12) + " " + root.general-card-terms(13) + " " + root.general-card-terms(14)
                 + " " + root.general-card-terms(15) + " " + root.general-card-terms(16)
             : section == "Accounts"
-            ? @tr("accounts profiles personal work colors providers gmail outlook imap pop3 jmap caldav carddav mail history server oauth security signatures")
+            ? @tr("accounts profiles personal work colors providers gmail outlook imap pop3 jmap caldav carddav mail history server oauth security signatures smime s/mime certificates")
                 + " " + @tr("signature separator line dashes --")
             : section == "Sync"
             ? @tr("sync devices phone computer pair qr code recovery code encrypted backup setup server subscription billing trial plan price redeem passwords sign-ins")
@@ -3628,6 +3646,7 @@ export component SettingsDialog inherits Rectangle {
                                         hover-surface: root.accent-soft;
                                         button-border: root.border-subtle;
                                         clicked => { root.start_oauth("gmail"); }
+                                        unavailable => { root.explain-missing-sign-in("gmail"); }
                                     }
                                     ProviderButton {
                                         horizontal-stretch: 1;
@@ -3641,6 +3660,7 @@ export component SettingsDialog inherits Rectangle {
                                         hover-surface: root.accent-soft;
                                         button-border: root.border-subtle;
                                         clicked => { root.start_oauth("microsoft"); }
+                                        unavailable => { root.explain-missing-sign-in("microsoft"); }
                                     }
                                     ProviderButton {
                                         horizontal-stretch: 1;
@@ -3664,8 +3684,8 @@ export component SettingsDialog inherits Rectangle {
                                 if root.compact : VerticalBox {
                                     padding: 14px;
                                     spacing: 8px;
-                                    ProviderButton { text: @tr("Add Gmail"); icon: @image-url("../icons/brand/gmail.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available; tooltip-text: root.google_oauth_available ? "" : root.google-keys-help ? @tr("Add app keys in Sign-in settings to enable this provider.") : @tr("For Gmail with an app password, use Add mail account."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("gmail"); } }
-                                    ProviderButton { text: @tr("Add Outlook"); icon: @image-url("../icons/brand/outlook.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.microsoft_oauth_available; tooltip-text: root.microsoft_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("microsoft"); } }
+                                    ProviderButton { text: @tr("Add Gmail"); icon: @image-url("../icons/brand/gmail.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available; tooltip-text: root.google_oauth_available ? "" : root.google-keys-help ? @tr("Add app keys in Sign-in settings to enable this provider.") : @tr("For Gmail with an app password, use Add mail account."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("gmail"); } unavailable => { root.explain-missing-sign-in("gmail"); } }
+                                    ProviderButton { text: @tr("Add Outlook"); icon: @image-url("../icons/brand/outlook.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.microsoft_oauth_available; tooltip-text: root.microsoft_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("microsoft"); } unavailable => { root.explain-missing-sign-in("microsoft"); } }
                                     ProviderButton { text: @tr("Add mail account"); icon: Icons.mail; colorize-icon: true; enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving; foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.open_new_mail_account(); } }
                                     if root.oauth_in_progress : Button { height: LayoutMetrics.touch-target; text: @tr("Cancel sign-in"); clicked => { root.cancel_oauth(); } }
                                 }
@@ -3676,6 +3696,22 @@ export component SettingsDialog inherits Rectangle {
                                 text: @tr("For Gmail with an app password, use Add mail account.");
                                 color: root.muted-text;
                                 font-size: TypeScale.caption;
+                                wrap: word-wrap;
+                            }
+                            if (root.google-keys-help && !root.google_oauth_available) || !root.microsoft_oauth_available : Text {
+                                text: root.google-keys-help && !root.google_oauth_available && !root.microsoft_oauth_available
+                                    ? @tr("Gmail and Outlook sign-in need app keys. Add them in Sign-in settings.")
+                                    : root.google-keys-help && !root.google_oauth_available
+                                    ? @tr("Gmail sign-in needs app keys. Add them in Sign-in settings.")
+                                    : @tr("Outlook sign-in needs an app key. Add it in Sign-in settings.");
+                                color: root.muted-text;
+                                font-size: TypeScale.caption;
+                                wrap: word-wrap;
+                            }
+                            if root.provider-setup-error != "" : Text {
+                                text: root.provider-setup-error;
+                                color: AppTheme.destructive-text;
+                                font-size: TypeScale.secondary;
                                 wrap: word-wrap;
                             }
                             if root.oauth_in_progress && root.oauth_authorization_url != "" : OAuthBrowserHelp {

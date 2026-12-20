@@ -784,3 +784,107 @@ fn a_rule_shows_mail_in_a_category_where_it_stays_until_undone() {
     crate::revert_action(&mut conn, &action).unwrap();
     assert_eq!(tabs(&conn, message), (None, None));
 }
+
+#[test]
+fn a_saved_rule_matches_local_inbox_mail_by_date_and_queues_forward_and_delete() {
+    let (mut conn, message_id) = mailbox("news@example.com", "Weekly digest");
+    conn.execute(
+        "INSERT INTO accounts (mail_protocol, created_at) VALUES ('local', 0)",
+        [],
+    )
+    .unwrap();
+    let local_id = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO folders (account_id, path, role) VALUES (?1, 'Inbox', 'inbox')",
+        [local_id],
+    )
+    .unwrap();
+    let inbox = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO folders (account_id, path, role) VALUES (?1, 'Trash', 'trash')",
+        [local_id],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE threads SET account_id = ?1 WHERE id = (SELECT thread_id FROM messages WHERE id = ?2)",
+        params![local_id, message_id],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE messages SET account_id = ?1, folder_id = ?2 WHERE id = ?3",
+        params![local_id, inbox, message_id],
+    )
+    .unwrap();
+    // seed_message dates the mail at 1000 ms, which is 1970-01-01 UTC.
+    let dated = MailRule {
+        account_id: None,
+        ..rule(
+            vec![condition(RuleField::Date, RuleOp::On, "1970-01-01")],
+            vec![RuleAction::MarkRead],
+        )
+    };
+    check(&conn, &dated).unwrap();
+    let saved = repo::rules::save(&conn, &dated, 1).unwrap();
+    assert_ne!(saved.id, 0);
+    assert_eq!(repo::rules::list(&conn).unwrap().len(), 1);
+    let found = inbox_matches(&conn, &saved).unwrap();
+    assert_eq!(found.message_ids, [message_id]);
+
+    let before = MailRule {
+        account_id: None,
+        ..rule(
+            vec![condition(RuleField::Date, RuleOp::Before, "1970-01-02")],
+            vec![RuleAction::Star],
+        )
+    };
+    assert_eq!(inbox_matches(&conn, &before).unwrap().message_ids, [message_id]);
+    let after = MailRule {
+        account_id: None,
+        ..rule(
+            vec![condition(RuleField::Date, RuleOp::After, "1970-01-01")],
+            vec![RuleAction::Star],
+        )
+    };
+    assert!(inbox_matches(&conn, &after).unwrap().message_ids.is_empty());
+
+    let forward = MailRule {
+        account_id: None,
+        ..rule(
+            vec![condition(RuleField::Subject, RuleOp::Contains, "digest")],
+            vec![RuleAction::Forward {
+                address: "archive@example.com".into(),
+            }],
+        )
+    };
+    check(&conn, &forward).unwrap();
+    let tx = conn.transaction().unwrap();
+    let queued = run_on(&tx, &forward, &[message_id]).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(queued.len(), 1);
+    let kind: String = conn
+        .query_row(
+            "SELECT kind FROM pending_actions WHERE id = ?1",
+            [queued[0]],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kind, "forward");
+
+    let delete = MailRule {
+        account_id: None,
+        ..rule(
+            vec![condition(RuleField::Subject, RuleOp::Contains, "digest")],
+            vec![RuleAction::Delete],
+        )
+    };
+    check(&conn, &delete).unwrap();
+    let tx = conn.transaction().unwrap();
+    let queued = run_on(&tx, &delete, &[message_id]).unwrap();
+    tx.commit().unwrap();
+    assert!(!queued.is_empty());
+    let kinds = state(&conn, message_id).3;
+    assert!(
+        kinds.iter().any(|kind| kind == "delete_permanently"),
+        "{kinds:?}"
+    );
+}

@@ -971,7 +971,7 @@ pub(crate) fn inbox_matches(conn: &Connection, rule: &MailRule) -> Result<InboxM
     let mut stmt = conn.prepare(
         "SELECT m.id, m.account_id, m.body_state, m.raw_path, a.mail_protocol
          FROM messages m JOIN accounts a ON a.id = m.account_id
-         WHERE (?1 IS NULL OR m.account_id = ?1) AND a.mail_protocol <> 'local'
+         WHERE (?1 IS NULL OR m.account_id = ?1)
            AND m.is_draft = 0 AND m.is_outgoing = 0 AND m.thread_id IS NOT NULL
            AND (EXISTS (SELECT 1 FROM folders f WHERE f.id = m.folder_id AND f.role = 'inbox')
                 OR EXISTS (SELECT 1 FROM message_folders mf

@@ -25,6 +25,80 @@ import { Icons } from "../look.slint";
 import { TasksUi } from "../tasks.slint";
 import { LineEdit } from "controls.slint";
 
+// Local tasks. On the desktop they sit in the calendar sidebar; when that
+// sidebar is hidden they dock under the grid instead of covering it.
+component TasksPanel inherits Rectangle {
+    in property <color> surface-color;
+    in property <color> title-color;
+    in property <color> body-color;
+    in property <color> secondary-color;
+    in property <color> subtle-border-color;
+    // The calendar sidebar is too narrow for the title, the date and Add on one line.
+    in property <bool> stacked: false;
+
+    border-radius: LayoutMetrics.corner-base;
+    background: root.surface-color;
+    border-width: 1px;
+    border-color: root.subtle-border-color;
+    clip: true;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        Text { text: @tr("Tasks"); color: root.title-color; font-size: TypeScale.secondary; font-weight: 600; }
+        if !root.stacked : HorizontalLayout {
+            spacing: 4px;
+            LineEdit { horizontal-stretch: 1; text <=> TasksUi.title; placeholder-text: @tr("New task"); }
+            LineEdit { width: 108px; text <=> TasksUi.due-date; placeholder-text: @tr("YYYY-MM-DD"); }
+            Button { width: self.content-width; text: @tr("Add"); clicked => { TasksUi.add(); } }
+        }
+        if root.stacked : VerticalLayout {
+            spacing: 4px;
+            LineEdit { text <=> TasksUi.title; placeholder-text: @tr("New task"); }
+            HorizontalLayout {
+                spacing: 4px;
+                LineEdit { horizontal-stretch: 1; text <=> TasksUi.due-date; placeholder-text: @tr("YYYY-MM-DD"); }
+                Button { width: self.content-width; text: @tr("Add"); clicked => { TasksUi.add(); } }
+            }
+        }
+        if TasksUi.error != "" : Text { text: TasksUi.error; color: root.secondary-color; font-size: TypeScale.secondary; wrap: word-wrap; }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 4px;
+                for task in TasksUi.tasks : VerticalLayout {
+                    spacing: 2px;
+                    Rectangle {
+                        height: 22px;
+                        task-title := Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: task.due-date == "" ? task.title : task.title + " · " + task.due-date;
+                            color: root.body-color;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        if task.done : Rectangle {
+                            y: parent.height / 2;
+                            width: min(parent.width, task-title.preferred-width);
+                            height: 1px;
+                            background: root.body-color;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Button {
+                            width: self.content-width;
+                            text: task.done ? @tr("Done") : @tr("Open");
+                            clicked => { TasksUi.toggle(task.id, !task.done); }
+                        }
+                        Button { width: self.content-width; text: @tr("Remove"); clicked => { TasksUi.remove(task.id); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // "+N more" under a day's lanes of bars. It lists all the day's events.
 component DayMoreButton inherits Rectangle {
     in property <int> count;
@@ -322,7 +396,7 @@ export component FunctionalCalendarSidebar inherits CollapsibleWorkspaceSidebar 
             x: LayoutMetrics.sidebar-inset;
             y: 300px + SidebarStyle.group-label-height + SidebarStyle.row-gap;
             width: parent.width - LayoutMetrics.sidebar-inset - LayoutMetrics.divider-width;
-            height: max(0px, parent.height - self.y);
+            height: max(0px, parent.height - self.y - 236px);
             content-y <=> root.source-scroll-y;
             for calendar in root.sources: Rectangle {
                 width: max(0px, source-scroll.visible-width - LayoutMetrics.sidebar-scrollbar-gutter);
@@ -436,6 +510,19 @@ export component FunctionalCalendarSidebar inherits CollapsibleWorkspaceSidebar 
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
+        }
+
+        TasksPanel {
+            x: LayoutMetrics.sidebar-inset;
+            y: parent.height - 228px;
+            width: parent.width - 2 * LayoutMetrics.sidebar-inset;
+            height: 220px;
+            stacked: true;
+            surface-color: root.surface-color;
+            title-color: root.title-color;
+            body-color: root.body-color;
+            secondary-color: root.secondary-color;
+            subtle-border-color: root.subtle-border-color;
         }
     }
 }
@@ -710,7 +797,9 @@ export component FunctionalCalendarView inherits Rectangle {
     private property <length> grid-top: 112px + root.all-day-height;
     // Ten hours fill the window, as with one lane of all-day events; the
     // rest of the day scrolls.
-    private property <length> hour-height: max(36px, (root.height - root.grid-top) / 10);
+    private property <bool> tasks-docked: root.compact || root.sidebar-collapsed;
+    private property <length> tasks-dock: root.tasks-docked ? 228px + root.navigation-cover : 0px;
+    private property <length> hour-height: max(36px, (root.height - root.grid-top - root.tasks-dock) / 10);
     // The all-day strip stacks up to three lanes. A busier week shows two
     // and "+N more" on the days with others.
     private property <length> strip-bar-height: root.all-day-height - 6px;
@@ -719,7 +808,7 @@ export component FunctionalCalendarView inherits Rectangle {
     private property <length> strip-height: 3px + max(1, min(root.week-lanes, 3)) * root.strip-pitch;
     // Month cells stack bars under the day number, as many as fit. A week
     // with more keeps the last lane for "+N more".
-    private property <length> month-cell-height: (root.height - LayoutMetrics.desktop-mail-toolbar-height - 34px) / 6;
+    private property <length> month-cell-height: (root.height - LayoutMetrics.desktop-mail-toolbar-height - 34px - root.tasks-dock) / 6;
     private property <length> month-bar-height: max(20px, month-line.preferred-height + 4px);
     private property <length> month-pitch: root.month-bar-height + 2px;
     private property <int> month-lane-room: max(1, floor((root.month-cell-height - 36px) / root.month-pitch));
@@ -854,7 +943,7 @@ export component FunctionalCalendarView inherits Rectangle {
             x: 0px;
             y: LayoutMetrics.desktop-mail-toolbar-height;
             width: parent.width;
-            height: parent.height - LayoutMetrics.desktop-mail-toolbar-height;
+            height: parent.height - LayoutMetrics.desktop-mail-toolbar-height - root.tasks-dock;
             background: root.surface-color;
 
             Rectangle {
@@ -974,7 +1063,7 @@ export component FunctionalCalendarView inherits Rectangle {
             x: 0px;
             y: LayoutMetrics.desktop-mail-toolbar-height;
             width: parent.width;
-            height: parent.height - LayoutMetrics.desktop-mail-toolbar-height;
+            height: parent.height - LayoutMetrics.desktop-mail-toolbar-height - root.tasks-dock;
             background: root.surface-color;
             // Bars that go on into another week run past the grid's sides.
             clip: true;
@@ -1135,7 +1224,7 @@ export component FunctionalCalendarView inherits Rectangle {
         if root.view-mode != "agenda": PullToRefresh {
             y: 116px;
             width: parent.width;
-            height: max(0px, parent.height - 116px - root.navigation-cover);
+            height: max(0px, parent.height - 116px - root.navigation-cover - root.tasks-dock);
             at-top: agenda-scroll.content-y >= -1px;
             refreshing: root.refreshing;
             refresh => { root.refresh(); }
@@ -1191,7 +1280,7 @@ export component FunctionalCalendarView inherits Rectangle {
             x: 8px;
             y: 306px;
             width: parent.width - 16px;
-            height: max(0px, parent.height - 314px);
+            height: max(0px, parent.height - 314px - root.tasks-dock);
             content-width: self.visible-width;
             horizontal-scrollbar-policy: always-off;
             mouse-drag-pan-enabled: true;
@@ -1235,7 +1324,7 @@ export component FunctionalCalendarView inherits Rectangle {
         x: root.main-x;
         y: root.compact ? bars-scroll.bars-cover : LayoutMetrics.desktop-mail-toolbar-height + 44px;
         width: root.main-width;
-        height: max(0px, root.height - self.y);
+        height: max(0px, root.height - self.y - root.tasks-dock);
         clip: true;
 
     PullToRefresh {
@@ -1348,8 +1437,8 @@ export component FunctionalCalendarView inherits Rectangle {
         x: root.width - self.width - 16px;
         // Above the navigation, riding along as it slides, or at the end of
         // one that floats.
-        y: RailMetrics.compact-bar-floats ? root.height - self.height - 16px
-            : root.height - self.height - 16px - root.navigation-cover;
+        y: RailMetrics.compact-bar-floats ? root.height - self.height - 16px - root.tasks-dock
+            : root.height - self.height - 16px - root.navigation-cover - root.tasks-dock;
         icon: Icons.calendar-add-filled;
         tooltip-text: @tr("New event");
         accessible-id: "calendar-new-event";
@@ -1411,43 +1500,17 @@ export component FunctionalCalendarView inherits Rectangle {
         }
     }
 
-    Rectangle {
+    if root.tasks-docked : TasksPanel {
         x: 12px;
-        y: parent.height - 168px - root.navigation-cover;
-        width: min(280px, parent.width - 24px);
-        height: 156px;
+        y: parent.height - 220px - root.navigation-cover;
+        width: min(360px, parent.width - 24px);
+        height: 212px;
         z: 20;
-        border-radius: LayoutMetrics.corner-base;
-        background: root.surface-color;
-        border-width: 1px;
-        border-color: root.subtle-border-color;
-        VerticalLayout {
-            padding: 8px;
-            spacing: 4px;
-            Text { text: @tr("Tasks"); color: root.title-color; font-size: TypeScale.secondary; font-weight: 600; }
-            HorizontalLayout {
-                spacing: 4px;
-                LineEdit { horizontal-stretch: 1; text <=> TasksUi.title; placeholder-text: @tr("New task"); }
-                LineEdit { width: 108px; text <=> TasksUi.due-date; placeholder-text: @tr("YYYY-MM-DD"); }
-                Button { text: @tr("Add"); clicked => { TasksUi.add(); } }
-            }
-            if TasksUi.error != "" : Text { text: TasksUi.error; color: root.secondary-color; font-size: TypeScale.secondary; }
-            for task in TasksUi.tasks : HorizontalLayout {
-                spacing: 4px;
-                Button {
-                    text: task.done ? @tr("Done") : @tr("Open");
-                    clicked => { TasksUi.toggle(task.id, !task.done); }
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    text: task.due-date == "" ? task.title : task.title + " · " + task.due-date;
-                    color: root.body-color;
-                    overflow: elide;
-                    vertical-alignment: center;
-                }
-                Button { text: @tr("Remove"); clicked => { TasksUi.remove(task.id); } }
-            }
-        }
+        surface-color: root.surface-color;
+        title-color: root.title-color;
+        body-color: root.body-color;
+        secondary-color: root.secondary-color;
+        subtle-border-color: root.subtle-border-color;
     }
 
     ConfirmationDialog {

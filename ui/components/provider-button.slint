@@ -18,6 +18,9 @@ export component ProviderButton inherits Rectangle {
     in property <color> hover-surface;
     in property <color> button-border;
     callback clicked;
+    // A disabled provider still takes the click, so the reason can be shown
+    // in the window and not only as a tooltip.
+    callback unavailable;
 
     height: 48px;
     border-radius: LayoutMetrics.corner-radius;
@@ -80,6 +83,8 @@ export component ProviderButton inherits Rectangle {
             if root.enabled {
                 tooltip.hide();
                 root.clicked();
+            } else {
+                root.unavailable();
             }
         }
         pointer-event(event) => {

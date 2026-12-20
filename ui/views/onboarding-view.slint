@@ -34,6 +34,7 @@ export component OnboardingView inherits Rectangle {
     callback save-oauth-apps(string, string, string);
     in property <bool> oauth-settings-saving: false;
     in-out property <string> oauth-settings-error: "";
+    private property <string> provider-setup-error: "";
     in property <bool> startup-ready: false;
     in property <bool> account-setup-in-progress: false;
     in property <bool> oauth-in-progress: false;
@@ -204,6 +205,16 @@ export component OnboardingView inherits Rectangle {
                     hover-surface: root.hover-surface;
                     button-border: root.ui-border;
                     clicked => { root.start-oauth("gmail"); }
+                    unavailable => {
+                        if !root.google-available && !root.account-setup-in-progress && !root.oauth-in-progress && !root.oauth-settings-saving {
+                            root.provider-setup-error = root.google-keys-help
+                                ? @tr("Gmail sign-in needs app keys. Add them in Sign-in settings.")
+                                : @tr("Gmail can’t sign in with Google in this copy of the app. Add it with a Google app password instead.");
+                            if root.google-keys-help {
+                                root.oauth-setup-open = true;
+                            }
+                        }
+                    }
                 }
                 ProviderButton {
                     text: @tr("Continue with Outlook");
@@ -216,6 +227,12 @@ export component OnboardingView inherits Rectangle {
                     hover-surface: root.hover-surface;
                     button-border: root.ui-border;
                     clicked => { root.start-oauth("microsoft"); }
+                    unavailable => {
+                        if !root.microsoft-available && !root.account-setup-in-progress && !root.oauth-in-progress && !root.oauth-settings-saving {
+                            root.provider-setup-error = @tr("Outlook sign-in needs an app key. Add it in Sign-in settings.");
+                            root.oauth-setup-open = true;
+                        }
+                    }
                 }
                 ProviderButton {
                     text: @tr("Connect another provider");
@@ -247,6 +264,14 @@ export component OnboardingView inherits Rectangle {
                     font-size: TypeScale.caption;
                     horizontal-alignment: center;
                     wrap: word-wrap; height: self.preferred-height;
+                }
+                if root.provider-setup-error != "" : Text {
+                    text: root.provider-setup-error;
+                    color: AppTheme.destructive-text;
+                    font-size: TypeScale.secondary;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    height: self.preferred-height;
                 }
                 oauth-settings := Button {
                     height: root.button-height;
