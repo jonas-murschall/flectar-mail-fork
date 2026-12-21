@@ -317,15 +317,15 @@ class ReleaseTests(unittest.TestCase):
                     names.add(line.split(":")[0].strip())
 
         # Both build the same modules the same way, PDFium included; Flathub
-        # only leaves out the GitHub update check and the sign-in registrations
-        # that the release job passes to the bundle.
+        # only leaves out the sign-in registrations that the release job
+        # passes to the bundle.
         def modules(text):
             return [line for line in text.split("\nmodules:\n")[1].splitlines() if line.startswith("  - ")]
 
         self.assertEqual(modules(template), ["  - pdfium.yml", "  - name: flectar-mail"])
         self.assertEqual(modules(template), modules(bundle))
         self.assertEqual(commands(template), commands(bundle))
-        self.assertEqual(environment(template), environment(bundle) - {"FLECTAR_UPDATE_CHECKS"})
+        self.assertEqual(environment(template), environment(bundle))
         # Flathub accepts only software built from source.
         pdfium = flathub.PDFIUM_MODULE.read_text()
         self.assertNotIn("type: archive", pdfium + bundle + template)

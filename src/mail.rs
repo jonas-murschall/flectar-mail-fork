@@ -2372,11 +2372,6 @@ impl CoreMailSource {
         .await
     }
 
-    pub async fn set_check_for_updates(&self, enabled: bool) -> Result<(), String> {
-        self.update_settings(move |settings| settings.check_for_updates = enabled)
-            .await
-    }
-
     pub async fn set_sync_interval_minutes(&self, minutes: i64) -> Result<(), String> {
         self.core
             .set_sync_interval_minutes(minutes)

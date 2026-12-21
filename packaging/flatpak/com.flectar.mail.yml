@@ -47,9 +47,6 @@ modules:
         CARGO_BUILD_JOBS: '1'
         CARGO_HOME: /run/build/flectar-mail/cargo
         CARGO_NET_OFFLINE: 'true'
-        # The bundle on GitHub tells of newer releases. Flathub updates the
-        # app itself, so its manifest leaves this out.
-        FLECTAR_UPDATE_CHECKS: github
       # Flectar Mail's own sign-in registrations, taken from the release
       # job's environment like the other packages' (DESKTOP_OAUTH_ENV in
       # crates/flectar-mail-core/build.rs). The build log shows only their

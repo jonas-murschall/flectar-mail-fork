@@ -18,6 +18,7 @@ fn english_reader() -> ReaderLanguages {
 fn set_up(service: &str) -> TranslationSettings {
     TranslationSettings {
         service: service.into(),
+        offer: true,
         ..TranslationSettings::default()
     }
 }
@@ -47,6 +48,14 @@ fn the_bar_is_offered_for_languages_the_user_doesnt_read() {
     let none = offer_for(Some("de"), &TranslationSettings::default(), &languages);
     assert!(!none.offer && !none.automatic);
     assert_eq!(none.language.as_deref(), Some("de"));
+    // A service alone does not offer or start a translation.
+    let quiet_service = TranslationSettings {
+        service: DEEPL.into(),
+        ..TranslationSettings::default()
+    };
+    assert!(!TranslationSettings::default().offer);
+    assert!(!offer_for(Some("de"), &quiet_service, &languages).offer);
+    assert!(!offer_for(Some("de"), &quiet_service, &languages).automatic);
     // The offer can be turned off.
     let quiet = TranslationSettings {
         offer: false,

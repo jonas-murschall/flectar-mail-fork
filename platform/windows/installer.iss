@@ -38,6 +38,9 @@ OutputBaseFilename=flectar-mail-windows-{#Arch}-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; An existing copy is updated in its current folder. User data lives outside
+; that folder, under the flectar-mail data directory, and is left in place.
+UsePreviousAppDir=yes
 CloseApplications=yes
 ; Tell Windows about the mail link handler below on install and uninstall.
 ChangesAssociations=yes
@@ -79,6 +82,54 @@ Name: "{userprograms}\Flectar Mail"; Filename: "{app}\flectar-mail.exe"; AppUser
 Filename: "{app}\flectar-mail.exe"; Description: "Open Flectar Mail"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  Updating: Boolean;
+
+// The uninstall entry Inno Setup writes for this AppId. Present means this
+// user already has Flectar Mail installed.
+function AlreadyInstalled: Boolean;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1';
+  Result := RegKeyExists(HKCU, Key) or RegKeyExists(HKLM, Key);
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Updating := AlreadyInstalled;
+  Result := True;
+end;
+
+procedure InitializeWizard;
+begin
+  if Updating then
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Update Flectar Mail';
+    WizardForm.WelcomeLabel2.Caption :=
+      'Flectar Mail is already installed. Setup will replace the program files and keep your accounts, settings and mail.';
+  end
+  else
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Install Flectar Mail';
+    WizardForm.WelcomeLabel2.Caption :=
+      'Setup will install Flectar Mail for this user account.';
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpFinished then
+  begin
+    if Updating then
+      WizardForm.FinishedLabel.Caption :=
+        'Flectar Mail has been updated. Your accounts, settings and mail were kept.'
+    else
+      WizardForm.FinishedLabel.Caption :=
+        'Flectar Mail has been installed.';
+  end;
+end;
+
 // The app registers its own per-user sign-in entry; remove it with the app so
 // Windows does not keep a startup item that points at a deleted executable.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

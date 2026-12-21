@@ -4337,11 +4337,6 @@ pub struct Settings {
     #[serde(default)]
     pub keyboard_shortcuts:
         std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<Vec<String>>>>,
-    /// Ask GitHub once a day whether a newer release is out. Only builds made
-    /// for direct download ask; app stores and package managers update the
-    /// app themselves.
-    #[serde(default = "default_true")]
-    pub check_for_updates: bool,
     /// Which incoming mail raises a desktop notification: "important" (mail that
     /// lands in the Important tab, the default and historical behavior), "all"
     /// (every incoming inbox message), or "tabs" (only the tabs named in
@@ -4472,7 +4467,7 @@ impl Default for TranslationSettings {
         TranslationSettings {
             service: String::new(),
             target: String::new(),
-            offer: true,
+            offer: false,
             always: Vec::new(),
             never: Vec::new(),
             libretranslate_url: String::new(),
@@ -4721,7 +4716,6 @@ impl Default for Settings {
             remove_link_tracking: true,
             single_key_shortcuts: true,
             keyboard_shortcuts: std::collections::BTreeMap::new(),
-            check_for_updates: true,
             notification_scope: default_notification_scope(),
             notification_tabs: Vec::new(),
             notification_open_in_window: false,

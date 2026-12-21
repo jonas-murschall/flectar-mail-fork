@@ -1,11 +1,10 @@
 # Flathub packaging
 
 `com.flectar.mail.yml` is the manifest Flathub builds. It matches the bundle
-manifest in `packaging/flatpak` with two differences, and
+manifest in `packaging/flatpak` with one difference, and
 `scripts/test-release.py` fails if anything else drifts between them:
 
 - It builds a release tag from GitHub instead of the local checkout.
-- It leaves out the GitHub update check, because Flathub updates the app.
 
 Both build PDFium from source with `packaging/flatpak/pdfium.yml`, because
 Flathub only accepts software built from source. The module pins the same

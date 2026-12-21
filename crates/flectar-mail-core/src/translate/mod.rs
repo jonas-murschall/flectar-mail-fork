@@ -213,7 +213,7 @@ fn offer_for(
     TranslationOffer {
         language: Some(language.to_owned()),
         offer: set_up && settings.offer && !reads && !listed(&settings.never),
-        automatic: set_up && !reads && listed(&settings.always),
+        automatic: set_up && settings.offer && !reads && listed(&settings.always),
     }
 }
 

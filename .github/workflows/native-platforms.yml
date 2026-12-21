@@ -225,8 +225,6 @@ jobs:
           FLECTAR_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_ID }}
           FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET }}
           FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID }}
-          # Release files tell of newer releases; stores update the app themselves.
-          FLECTAR_UPDATE_CHECKS: github
         run: ./scripts/ci-build-scope.sh cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin flectar-mail
 
       # The startup benchmark below must not measure swapped memory.
@@ -358,8 +356,6 @@ jobs:
           FLECTAR_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_ID }}
           FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET }}
           FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID }}
-          # Release files tell of newer releases; stores update the app themselves.
-          FLECTAR_UPDATE_CHECKS: github
         # Packed relative relocations shrink the table the dynamic loader
         # reads at every start from about 7 MB to 0.1 MB. They need glibc
         # 2.36, older than the 2.39 the executable already needs. Only the
@@ -735,8 +731,6 @@ jobs:
           FLECTAR_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_ID }}
           FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET }}
           FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID }}
-          # Release files tell of newer releases; stores update the app themselves.
-          FLECTAR_UPDATE_CHECKS: github
         run: |
           mkdir -p target
           if cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin flectar-mail 2>&1 | tee target/windows-build.log; then
@@ -927,8 +921,6 @@ jobs:
           FLECTAR_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_ID }}
           FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.FLECTAR_GOOGLE_DESKTOP_CLIENT_SECRET }}
           FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID: ${{ secrets.FLECTAR_MICROSOFT_DESKTOP_CLIENT_ID }}
-          # Release files tell of newer releases; stores update the app themselves.
-          FLECTAR_UPDATE_CHECKS: github
         run: cargo build --locked --release --no-default-features --features remote-content,gpu-renderer --bin flectar-mail
 
       - name: Create ad-hoc signed app bundle
@@ -1019,8 +1011,6 @@ jobs:
           FLECTAR_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.FLECTAR_GOOGLE_ANDROID_CLIENT_ID }}
           FLECTAR_MICROSOFT_ANDROID_CLIENT_ID: ${{ secrets.FLECTAR_MICROSOFT_ANDROID_CLIENT_ID }}
           FLECTAR_MICROSOFT_ANDROID_REDIRECT_URI: ${{ secrets.FLECTAR_MICROSOFT_ANDROID_REDIRECT_URI }}
-          # The APK on GitHub tells of newer releases.
-          FLECTAR_UPDATE_CHECKS: github
         run: |
           args=()
           if [[ "$RELEASE_PRERELEASE" == true ]]; then args+=(--preview); fi

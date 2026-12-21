@@ -56,7 +56,7 @@ export global Translation {
     // What to translate into: the app's language first, then the service's.
     in property <[string]> target-choices;
     in-out property <int> target-index;
-    in-out property <bool> offer: true;
+    in-out property <bool> offer: false;
     in property <[TranslationLanguage]> always-languages;
     in property <[TranslationLanguage]> never-languages;
     // The page shows: what it lists comes up to date.

@@ -1707,7 +1707,7 @@ mailbox you add starts with the choice of the Outlook account it opens with.
 
 With a proxy in use, every connection goes through it, from mail, calendars,
 contacts, files and signing in to pictures in messages, sender icons,
-translation and the update check. When the proxy can't be reached, or turns a
+and translation. When the proxy can't be reached, or turns a
 connection down, Flectar Mail says so and doesn't connect without it. Proxy
 settings belong to the network a device is on, so backups leave them out.
 

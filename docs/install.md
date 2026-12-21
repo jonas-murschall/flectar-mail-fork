@@ -5,12 +5,8 @@ published on [GitHub Releases](https://github.com/flectar/mail/releases/latest)
 and [Google Play](https://play.google.com/store/apps/details?id=com.flectar.mail). The
 [README](../README.md#-get-flectar-mail) lists the files for each platform.
 
-The builds from GitHub Releases tell you when a newer version is out. Once a
-day, Flectar Mail asks GitHub for the list of releases, without any account or
-mail details, and a newer one shows up in the sidebar and in Settings → About,
-where you can also turn the check off. Copies that update another way, such as
-Google Play, the Microsoft Store package, Flathub or a distribution's package,
-don't ask.
+Updates come from a new download or from the store or package manager that
+installed the app. Flectar Mail does not check for new versions on its own.
 
 ## Signing in to Gmail and Outlook
 
@@ -60,7 +56,9 @@ from there: macOS may not show notifications from a copy anywhere else, such as
 one in a temporary folder.
 
 Windows downloads come in x64 and arm64 builds. A Windows on Arm PC can run
-the x64 build through emulation, but the arm64 build runs natively. The
+the x64 build through emulation, but the arm64 build runs natively. Running
+the setup again updates an existing installation and keeps accounts, settings
+and mail. The setup says whether it is installing or updating. The
 [Microsoft Store package](microsoft-store.md) is built with every release and
 is not published in the Store yet.
 
