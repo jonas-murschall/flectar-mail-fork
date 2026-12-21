@@ -15,6 +15,19 @@ export struct RuleRow {
     // the servers of some of its accounts, or "app" while Flectar Mail is
     // open. "" when no server of its accounts runs rules.
     place: string,
+    // Account heading, set on the first rule of a run of the same account.
+    // "" when the row above already named it. Rules stay in the order they run.
+    group: string,
+    // The first condition and action, so the list can say what the rule does
+    // in the interface language. `lead-field` is -1 when the rule is empty.
+    lead-field: int,
+    lead-op: int,
+    lead-header: string,
+    lead-value: string,
+    more-conditions: int,
+    lead-action: int,
+    lead-target: string,
+    more-actions: int,
 }
 
 // What an account's server needs before it runs the rules.
@@ -97,6 +110,10 @@ export global MailRules {
     in property <string> place-why;
     in property <string> error;
     in property <bool> busy;
+
+    // The last save can be put back, until another save replaces it.
+    in property <bool> can-undo;
+    callback undo-edit();
 
     callback create();
     callback edit(int);

@@ -1273,7 +1273,7 @@ X-Spam-Flag, the body, the attachments, the date, whether the mail is important,
 conditions. Text is compared without regard to case, and a condition can also
 match a regular expression. The rule then moves, labels, stars, archives,
 trashes, junks, forwards, or deletes the mail, marks it read or unread, removes a star or a label, or shows it under Important, Other or
-another category, where the conversation stays. **Run on Inbox…** first says how many messages the rule matches, without changing them, and lists the first matches with which condition held. Accounts that keep a message in
+another category, where the conversation stays. **Run on Inbox…** first says how many messages the rule matches, without changing them, and lists the first matches with which condition held. The list groups rules by account without changing the order they run in, and each row says what its first condition and action do. The editor shows the same as a preview. **Undo last edit** puts back the rule as it was before the last save, or removes a rule that was just created. A Sieve, Gmail or Outlook server still says in the editor when it can run the rule while Flectar Mail is closed. Accounts that keep a message in
 several folders, such as JMAP accounts, can copy it too. Moving mail out of the
 Inbox ends the rules for it, and **Stop here** ends them after any rule.
 

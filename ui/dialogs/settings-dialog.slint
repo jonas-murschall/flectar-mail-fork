@@ -60,8 +60,8 @@ import { TabSwitcherButton } from "../components/tab-overview.slint";
 import { LocalMailUi } from "../local-mail.slint";
 import { Numbers } from "../numbers.slint";
 import { BlockSender } from "../block-sender.slint";
-import { MailRules } from "../rules.slint";
-import { RuleEditor } from "../components/rule-editor.slint";
+import { MailRules, RuleRow } from "../rules.slint";
+import { RuleChoices, RuleEditor } from "../components/rule-editor.slint";
 import { Badge } from "../components/badge.slint";
 import { EventReminderSettings } from "../components/event-reminder-settings.slint";
 import { EventReminders } from "../event-reminders.slint";
@@ -1154,6 +1154,28 @@ export component SettingsDialog inherits Rectangle {
     private property <int> first-weekday-index: root.first_weekday == "monday" ? 1
         : root.first_weekday == "sunday" ? 2
         : root.first_weekday == "saturday" ? 3 : 0;
+
+    // One line for the list: the first condition and the first action.
+    pure function rule-summary(rule: RuleRow) -> string {
+        if rule.lead-field < 0 { return ""; }
+        return root.condition-line(rule.lead-field, rule.lead-op, rule.lead-header, rule.lead-value)
+            + " · "
+            + root.action-line(rule.lead-action, rule.lead-target);
+    }
+    pure function condition-line(field: int, op: int, header: string, value: string) -> string {
+        if field == 6 { return RuleChoices.size-ops[op] + " " + value + " KB"; }
+        if field == 9 { return RuleChoices.fields[field] + " " + RuleChoices.attachment-ops[op]; }
+        if field == 12 || field == 13 || field == 14 { return RuleChoices.fields[field] + " " + RuleChoices.flag-ops[op]; }
+        if field == 10 { return RuleChoices.fields[field] + " " + RuleChoices.date-ops[op] + " " + value; }
+        if field == 7 { return header + " " + RuleChoices.list-ops[op] + (op < 2 ? "" : " " + value); }
+        if field == 5 { return RuleChoices.fields[field] + " " + RuleChoices.list-ops[op] + (op < 2 ? "" : " " + value); }
+        if field == 8 { return RuleChoices.fields[field] + " " + RuleChoices.body-ops[op] + " " + value; }
+        return RuleChoices.fields[field] + " " + RuleChoices.text-ops[op] + " " + value;
+    }
+    pure function action-line(kind: int, target: string) -> string {
+        if target == "" { return RuleChoices.actions-with-copy[kind]; }
+        return RuleChoices.actions-with-copy[kind] + " " + target;
+    }
 
     pure function settings-icon-color(section: string) -> color {
         if SidebarMetrics.plain-icons || root.monochrome_sidebar_icons {
@@ -3301,6 +3323,7 @@ export component SettingsDialog inherits Rectangle {
                             HorizontalBox {
                                 padding: 0px;
                                 alignment: start;
+                                spacing: 8px;
                                 Button {
                                     width: self.content-width;
                                     text: @tr("New rule");
@@ -3308,6 +3331,11 @@ export component SettingsDialog inherits Rectangle {
                                     has-icon: true;
                                     primary: true;
                                     clicked => { MailRules.create(); }
+                                }
+                                if MailRules.can-undo : Button {
+                                    width: self.content-width;
+                                    text: @tr("Undo last edit");
+                                    clicked => { MailRules.undo-edit(); }
                                 }
                             }
                             CardSurface {
@@ -3327,6 +3355,16 @@ export component SettingsDialog inherits Rectangle {
                                         }
                                     }
                                     for rule[index] in MailRules.rows : VerticalLayout {
+                                        if rule.group != "" : HorizontalLayout {
+                                            padding-left: 16px;
+                                            padding-top: index == 0 ? 8px : 14px;
+                                            Text {
+                                                text: rule.group == "All accounts" ? @tr("All accounts") : rule.group;
+                                                color: root.title-color;
+                                                font-size: TypeScale.caption;
+                                                font-weight: 700;
+                                            }
+                                        }
                                         if index > 0 : Rectangle { height: SettingsMetrics.row-line-width; background: root.border-subtle; }
                                         HorizontalLayout {
                                             padding-left: 16px;
@@ -3370,6 +3408,12 @@ export component SettingsDialog inherits Rectangle {
                                                     text: rule.place == "server" ? @tr("On the server")
                                                         : rule.place == "some" ? @tr("On some servers")
                                                         : @tr("On this device");
+                                                    color: root.faint-text;
+                                                    font-size: TypeScale.caption;
+                                                    overflow: elide;
+                                                }
+                                                if rule.lead-field >= 0 : Text {
+                                                    text: root.rule-summary(rule) + (rule.more-conditions > 0 || rule.more-actions > 0 ? @tr(" · and more") : "");
                                                     color: root.faint-text;
                                                     font-size: TypeScale.caption;
                                                     overflow: elide;

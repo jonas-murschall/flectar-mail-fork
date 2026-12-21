@@ -137,6 +137,56 @@ pub(super) fn kind_of(action: &RuleAction) -> Kind {
     }
 }
 
+/// What the rules list shows of a rule: its first condition and action.
+pub(super) struct Lead {
+    pub(super) field: i32,
+    pub(super) op: i32,
+    pub(super) header: String,
+    pub(super) value: String,
+    pub(super) more_conditions: i32,
+    pub(super) action: i32,
+    pub(super) target: String,
+    pub(super) more_actions: i32,
+}
+
+pub(super) fn lead(rule: &MailRule, folders: &[FolderInfo], labels: &[Label]) -> Lead {
+    let condition = rule.conditions.first();
+    let action = rule.actions.first();
+    Lead {
+        field: condition.map(|condition| index_of(&FIELDS, &condition.field)).unwrap_or(-1),
+        op: condition
+            .map(|condition| index_of(&ops(condition.field), &(condition.op, condition.negate)))
+            .unwrap_or(0),
+        header: condition
+            .filter(|condition| condition.field == RuleField::Header)
+            .map(|condition| condition.header.clone())
+            .unwrap_or_default(),
+        value: condition.map(|condition| condition.value.clone()).unwrap_or_default(),
+        more_conditions: i32::try_from(rule.conditions.len().saturating_sub(1)).unwrap_or(0),
+        action: action.map(|action| index_of(&KINDS, &kind_of(action))).unwrap_or(0),
+        target: action.map(|action| action_target(action, folders, labels)).unwrap_or_default(),
+        more_actions: i32::try_from(rule.actions.len().saturating_sub(1)).unwrap_or(0),
+    }
+}
+
+fn action_target(action: &RuleAction, folders: &[FolderInfo], labels: &[Label]) -> String {
+    match action {
+        RuleAction::Move { folder } | RuleAction::Copy { folder } => folders
+            .iter()
+            .find(|found| found.id == *folder)
+            .map(|found| found.display_name.clone())
+            .unwrap_or_default(),
+        RuleAction::Label { label } | RuleAction::RemoveLabel { label } => labels
+            .iter()
+            .find(|found| found.id == *label)
+            .map(|found| found.name.clone())
+            .unwrap_or_default(),
+        RuleAction::Forward { address } => address.clone(),
+        RuleAction::ShowIn { tab } => tab.clone(),
+        _ => String::new(),
+    }
+}
+
 pub(super) fn index_of<T: PartialEq>(items: &[T], item: &T) -> i32 {
     items
         .iter()

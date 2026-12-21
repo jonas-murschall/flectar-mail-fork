@@ -28,6 +28,14 @@ struct Editor {
     tabs: Vec<String>,
 }
 
+/// The rule as it was before the last save, so that save can be taken back.
+enum RuleUndo {
+    /// Put this saved rule back.
+    Restore(MailRule),
+    /// Delete the rule that was just created.
+    Delete(i64),
+}
+
 struct Controller {
     app: slint::Weak<AppWindow>,
     state: Rc<RefCell<InboxState>>,
@@ -36,6 +44,7 @@ struct Controller {
     /// run on their servers.
     opener: ExternalUrlOpener,
     rows: Rc<VecModel<RuleRow>>,
+    undo: RefCell<Option<RuleUndo>>,
     notices: Rc<VecModel<RulesNotice>>,
     conditions: Rc<VecModel<RuleConditionRow>>,
     actions: Rc<VecModel<RuleActionRow>>,
@@ -69,6 +78,7 @@ pub(super) fn install(
         runtime: runtime.clone(),
         opener,
         rows: Rc::new(VecModel::default()),
+        undo: RefCell::default(),
         notices: Rc::new(VecModel::default()),
         conditions: Rc::new(VecModel::default()),
         actions: Rc::new(VecModel::default()),
@@ -87,6 +97,7 @@ pub(super) fn install(
     ui.on_edit(|id| with_controller(|controller| controller.open(Some(i64::from(id)))));
     ui.on_close(|| with_controller(|controller| controller.close()));
     ui.on_save(|| with_controller(|controller| controller.save()));
+    ui.on_undo_edit(|| with_controller(|controller| controller.undo_edit()));
     ui.on_delete(|| with_controller(|controller| controller.delete()));
     ui.on_toggle(|id, enabled| {
         with_controller(|controller| controller.toggle(i64::from(id), enabled));
@@ -196,20 +207,43 @@ impl Controller {
                     return;
                 };
                 with_controller(|controller| {
+                    let mut previous_group = String::new();
                     let rows = rules
                         .iter()
-                        .map(|rule| RuleRow {
-                            id: i32::try_from(rule.id).unwrap_or_default(),
-                            name: rule.name.as_str().into(),
-                            account: rule
+                        .map(|rule| {
+                            let account = rule
                                 .account_id
                                 .and_then(|id| accounts.iter().find(|account| account.id == id))
                                 .map(|account| account.email.as_str())
-                                .unwrap_or_default()
-                                .into(),
+                                .unwrap_or_default();
+                            let group = if account == previous_group {
+                                String::new()
+                            } else {
+                                previous_group = account.to_owned();
+                                if account.is_empty() {
+                                    "All accounts".to_owned()
+                                } else {
+                                    account.to_owned()
+                                }
+                            };
+                            let shown = lead(rule, &folders, &labels);
+                            RuleRow {
+                            id: i32::try_from(rule.id).unwrap_or_default(),
+                            name: rule.name.as_str().into(),
+                            account: account.into(),
                             enabled: rule.enabled,
                             problem: !targets_exist(rule, &folders, &labels),
                             place: place(rule, &accounts, &servers).0.into(),
+                            group: group.into(),
+                            lead_field: shown.field,
+                            lead_op: shown.op,
+                            lead_header: shown.header.into(),
+                            lead_value: shown.value.into(),
+                            more_conditions: shown.more_conditions,
+                            lead_action: shown.action,
+                            lead_target: shown.target.into(),
+                            more_actions: shown.more_actions,
+                        }
                         })
                         .collect::<Vec<_>>();
                     controller.notices.set_vec(
@@ -356,6 +390,15 @@ impl Controller {
                         {
                             detail.push('\n');
                             detail.push_str(&first.notes.join("\n"));
+                        }
+                        if found.unknown > 0 {
+                            if !detail.is_empty() {
+                                detail.push('\n');
+                            }
+                            detail.push_str(&format!(
+                                "{} more can only be checked once their bodies are downloaded.",
+                                found.unknown
+                            ));
                         }
                         ui.set_run_detail(detail.into());
                         ui.set_run_open(true);
@@ -922,26 +965,72 @@ impl Controller {
                 return;
             }
         };
+        let undo = if rule.id == 0 {
+            RuleUndo::Delete(0)
+        } else {
+            match self.rules.borrow().iter().find(|saved| saved.id == rule.id).cloned() {
+                Some(previous) => RuleUndo::Restore(previous),
+                None => RuleUndo::Delete(0),
+            }
+        };
         let Some(core) = self.core() else {
             return;
         };
         ui.set_busy(true);
         ui.set_error(SharedString::new());
         self.spawn(
-            async move { core.save_mail_rule(rule).await },
+            async move { core.save_mail_rule(rule).await.map(|saved| (saved, undo)) },
             |app, result| {
                 let ui = app.global::<MailRules>();
                 ui.set_busy(false);
                 match result {
-                    Ok(_) => {
+                    Ok((saved, mut undo)) => {
+                        if let RuleUndo::Delete(id) = &mut undo {
+                            *id = saved.id;
+                        }
+                        with_controller(|controller| {
+                            *controller.undo.borrow_mut() = Some(undo);
+                            controller.refresh();
+                        });
+                        ui.set_can_undo(true);
                         ui.set_editing(false);
-                        with_controller(|controller| controller.refresh());
                     }
                     Err(error) => ui.set_error(translated(
                         &app,
                         &UiMessage::detail("Could not save the rule: {}", error),
                     )),
                 }
+            },
+        );
+    }
+
+    fn undo_edit(&self) {
+        let Some(undo) = self.undo.borrow_mut().take() else {
+            return;
+        };
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let Some(core) = self.core() else {
+            return;
+        };
+        app.global::<MailRules>().set_can_undo(false);
+        self.spawn(
+            async move {
+                match undo {
+                    RuleUndo::Restore(rule) => core.save_mail_rule(rule).await.map(|_| ()),
+                    RuleUndo::Delete(id) if id != 0 => core.delete_mail_rule(id).await,
+                    RuleUndo::Delete(_) => Ok(()),
+                }
+            },
+            |app, result| {
+                if let Err(error) = result {
+                    crate::undo::tell(
+                        &app,
+                        UiMessage::detail("Could not undo the rule edit: {}", error),
+                    );
+                }
+                with_controller(|controller| controller.refresh());
             },
         );
     }

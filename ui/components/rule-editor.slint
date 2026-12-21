@@ -340,6 +340,27 @@ export component RuleEditor inherits Rectangle {
     // A phone, or a window too narrow for a condition on one line.
     private property <bool> narrow: root.compact || root.width < 520px;
     private property <string> meets: @tr("When new mail meets");
+    pure function condition-line(field: int, op: int, header: string, value: string) -> string {
+        if field == 6 { return RuleChoices.size-ops[op] + " " + value + " KB"; }
+        if field == 9 { return RuleChoices.fields[field] + " " + RuleChoices.attachment-ops[op]; }
+        if field == 12 || field == 13 || field == 14 { return RuleChoices.fields[field] + " " + RuleChoices.flag-ops[op]; }
+        if field == 10 { return RuleChoices.fields[field] + " " + RuleChoices.date-ops[op] + " " + value; }
+        if field == 7 { return header + " " + RuleChoices.list-ops[op] + (op < 2 ? "" : " " + value); }
+        if field == 5 { return RuleChoices.fields[field] + " " + RuleChoices.list-ops[op] + (op < 2 ? "" : " " + value); }
+        if field == 8 { return RuleChoices.fields[field] + " " + RuleChoices.body-ops[op] + " " + value; }
+        return RuleChoices.fields[field] + " " + RuleChoices.text-ops[op] + " " + value;
+    }
+    pure function action-target(kind: int, target: int, address: string) -> string {
+        if kind == 8 { return address; }
+        if kind == 0 || kind == 13 { return MailRules.folders[target]; }
+        if kind == 1 || kind == 12 { return MailRules.labels[target]; }
+        if kind == 7 { return MailRules.tabs[target]; }
+        return "";
+    }
+    pure function action-line(kind: int, target: string) -> string {
+        if target == "" { return RuleChoices.actions-with-copy[kind]; }
+        return RuleChoices.actions-with-copy[kind] + " " + target;
+    }
     private property <[string]> match-choices: [@tr("all of these conditions"), @tr("any of these conditions")];
 
     background: AppTheme.surface;
@@ -458,6 +479,35 @@ export component RuleEditor inherits Rectangle {
                             has-icon: true;
                             clicked => { MailRules.add-condition(); }
                         }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: @tr("Preview");
+                        color: AppTheme.heading;
+                        font-size: TypeScale.body;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: MailRules.match == 0
+                            ? @tr("New mail must meet every condition.")
+                            : @tr("New mail must meet any condition.");
+                        color: AppTheme.secondary;
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                    }
+                    for row in MailRules.conditions : Text {
+                        text: root.condition-line(row.field, row.op, row.header, row.value);
+                        color: AppTheme.body;
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
+                    }
+                    for row in MailRules.actions : Text {
+                        text: root.action-line(row.kind, root.action-target(row.kind, row.target, row.address));
+                        color: AppTheme.body;
+                        font-size: TypeScale.caption;
+                        wrap: word-wrap;
                     }
                 }
                 VerticalLayout {
