@@ -878,6 +878,9 @@ impl CoreMailSource {
             PageRead::Earlier => (false, true, None),
             PageRead::Refresh { open } => (false, false, open),
         };
+        // A mailbox of many thousand messages still loads one page. A refresh
+        // may ask for the rows already on screen, and 500 covers that.
+        let limit = limit.clamp(1, 500);
         let revision = self.account_revision();
         let profile = self.profile_accounts();
         let mut accounts = self

@@ -21,7 +21,7 @@ pub(super) enum TabName {
 
 /// The fields the editor lists, in its order. Those that need the whole
 /// message come last.
-pub(super) const FIELDS: [RuleField; 11] = [
+pub(super) const FIELDS: [RuleField; 15] = [
     RuleField::From,
     RuleField::To,
     RuleField::Cc,
@@ -33,6 +33,10 @@ pub(super) const FIELDS: [RuleField; 11] = [
     RuleField::Body,
     RuleField::Attachments,
     RuleField::Date,
+    RuleField::ReplyTo,
+    RuleField::Importance,
+    RuleField::Read,
+    RuleField::Starred,
 ];
 
 /// How text compares, in the editor's order: the comparison and whether it
@@ -64,7 +68,10 @@ pub(super) fn ops(field: RuleField) -> Vec<(RuleOp, bool)> {
             (RuleOp::Matches, false),
             (RuleOp::Matches, true),
         ],
-        RuleField::Attachments => vec![(RuleOp::Exists, false), (RuleOp::Exists, true)],
+        RuleField::Attachments
+        | RuleField::Importance
+        | RuleField::Read
+        | RuleField::Starred => vec![(RuleOp::Exists, false), (RuleOp::Exists, true)],
         RuleField::Date => vec![
             (RuleOp::Before, false),
             (RuleOp::After, false),
@@ -88,10 +95,13 @@ pub(super) enum Kind {
     ShowIn,
     Forward,
     Delete,
+    MarkUnread,
+    Unstar,
+    RemoveLabel,
     Copy,
 }
 
-pub(super) const KINDS: [Kind; 11] = [
+pub(super) const KINDS: [Kind; 14] = [
     Kind::Move,
     Kind::Label,
     Kind::MarkRead,
@@ -102,6 +112,9 @@ pub(super) const KINDS: [Kind; 11] = [
     Kind::ShowIn,
     Kind::Forward,
     Kind::Delete,
+    Kind::MarkUnread,
+    Kind::Unstar,
+    Kind::RemoveLabel,
     Kind::Copy,
 ];
 
@@ -110,8 +123,11 @@ pub(super) fn kind_of(action: &RuleAction) -> Kind {
         RuleAction::Move { .. } => Kind::Move,
         RuleAction::Copy { .. } => Kind::Copy,
         RuleAction::Label { .. } => Kind::Label,
+        RuleAction::RemoveLabel { .. } => Kind::RemoveLabel,
         RuleAction::MarkRead => Kind::MarkRead,
+        RuleAction::MarkUnread => Kind::MarkUnread,
         RuleAction::Star => Kind::Star,
+        RuleAction::Unstar => Kind::Unstar,
         RuleAction::Archive => Kind::Archive,
         RuleAction::Trash => Kind::Trash,
         RuleAction::Junk => Kind::Junk,
@@ -626,7 +642,6 @@ mod tests {
             7
         );
         assert_eq!(index_of(&KINDS, &Kind::ShowIn), 7);
-        assert_eq!(index_of(&KINDS, &Kind::Copy), 8);
         // The Slint editor names fields and comparisons by these places.
         assert_eq!(index_of(&FIELDS, &RuleField::MailingList), 5);
         assert_eq!(index_of(&FIELDS, &RuleField::Size), 6);
@@ -634,6 +649,10 @@ mod tests {
         assert_eq!(index_of(&FIELDS, &RuleField::Body), 8);
         assert_eq!(index_of(&FIELDS, &RuleField::Attachments), 9);
         assert_eq!(index_of(&FIELDS, &RuleField::Date), 10);
+        assert_eq!(index_of(&FIELDS, &RuleField::ReplyTo), 11);
+        assert_eq!(index_of(&FIELDS, &RuleField::Starred), 14);
+        assert_eq!(index_of(&KINDS, &Kind::RemoveLabel), 12);
+        assert_eq!(index_of(&KINDS, &Kind::Copy), 13);
         assert_eq!(
             index_of(&ops(RuleField::Body), &(RuleOp::Matches, false)),
             2

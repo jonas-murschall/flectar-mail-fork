@@ -339,6 +339,25 @@ impl Controller {
                             i32::try_from(found.message_ids.len()).unwrap_or(i32::MAX),
                         );
                         ui.set_run_unknown(i32::try_from(found.unknown).unwrap_or(i32::MAX));
+                        let mut detail = found
+                            .samples
+                            .iter()
+                            .map(|sample| {
+                                if sample.from.is_empty() {
+                                    sample.subject.clone()
+                                } else {
+                                    format!("{} — {}", sample.from, sample.subject)
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if let Some(first) = found.samples.first()
+                            && !first.notes.is_empty()
+                        {
+                            detail.push('\n');
+                            detail.push_str(&first.notes.join("\n"));
+                        }
+                        ui.set_run_detail(detail.into());
                         ui.set_run_open(true);
                     }
                     Err(error) => ui.set_error(translated(
@@ -467,7 +486,9 @@ impl Controller {
                         RuleAction::Move { folder } | RuleAction::Copy { folder } => {
                             index_of(&editor.folders, folder)
                         }
-                        RuleAction::Label { label } => index_of(&editor.labels, label),
+                        RuleAction::Label { label } | RuleAction::RemoveLabel { label } => {
+                            index_of(&editor.labels, label)
+                        }
                         RuleAction::ShowIn { tab } => index_of(&editor.tabs, tab),
                         _ => 0,
                     },
@@ -762,7 +783,7 @@ impl Controller {
                 _ => {
                     if value.is_empty() {
                         return Err(UiMessage::detail(
-                            "Condition {}: fill in what to look for.",
+                            "Condition {}: fill in what to look for, or remove the condition.",
                             number,
                         ));
                     }
@@ -824,8 +845,17 @@ impl Controller {
                         .copied()
                         .ok_or_else(|| UiMessage::detail("Action {}: choose a label.", number))?,
                 },
+                Kind::RemoveLabel => RuleAction::RemoveLabel {
+                    label: editor
+                        .labels
+                        .get(target)
+                        .copied()
+                        .ok_or_else(|| UiMessage::detail("Action {}: choose a label.", number))?,
+                },
                 Kind::MarkRead => RuleAction::MarkRead,
+                Kind::MarkUnread => RuleAction::MarkUnread,
                 Kind::Star => RuleAction::Star,
+                Kind::Unstar => RuleAction::Unstar,
                 Kind::Archive => RuleAction::Archive,
                 Kind::Trash => RuleAction::Trash,
                 Kind::Junk => RuleAction::Junk,

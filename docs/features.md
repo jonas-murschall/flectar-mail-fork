@@ -1268,12 +1268,12 @@ The calendar shows a short list of local tasks. A task has a title and an option
 
 Rules sort new mail as it arrives in an Inbox. Make them in Settings → Rules,
 where Flectar Mail tries them from the top. A rule looks at the sender, the
-recipients, the subject, the mailing list, the size, any header such as
-X-Spam-Flag, the body, the attachments, or the date, and needs all or any of its
+recipients, the reply address, the subject, the mailing list, the size, any header such as
+X-Spam-Flag, the body, the attachments, the date, whether the mail is important, read, or starred, and needs all or any of its
 conditions. Text is compared without regard to case, and a condition can also
 match a regular expression. The rule then moves, labels, stars, archives,
-trashes, junks, forwards, or deletes the mail, marks it read, or shows it under Important, Other or
-another category, where the conversation stays. **Run on Inbox…** first says how many messages the rule matches, without changing them. Accounts that keep a message in
+trashes, junks, forwards, or deletes the mail, marks it read or unread, removes a star or a label, or shows it under Important, Other or
+another category, where the conversation stays. **Run on Inbox…** first says how many messages the rule matches, without changing them, and lists the first matches with which condition held. Accounts that keep a message in
 several folders, such as JMAP accounts, can copy it too. Moving mail out of the
 Inbox ends the rules for it, and **Stop here** ends them after any rule.
 

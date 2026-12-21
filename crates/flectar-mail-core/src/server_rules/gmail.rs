@@ -146,7 +146,10 @@ fn labels(
             RuleAction::Junk
             | RuleAction::Copy { .. }
             | RuleAction::Forward { .. }
-            | RuleAction::Delete => {
+            | RuleAction::Delete
+            | RuleAction::MarkUnread
+            | RuleAction::Unstar
+            | RuleAction::RemoveLabel { .. } => {
                 return Ok(Err(RuleHereWhy::Unsupported));
             }
         }
@@ -245,7 +248,11 @@ fn size(condition: &RuleCondition) -> std::result::Result<Value, RuleHereWhy> {
     match condition.field {
         RuleField::Size => {}
         RuleField::Attachments => return Err(RuleHereWhy::Attachments),
-        RuleField::Date => return Err(RuleHereWhy::Unsupported),
+        RuleField::Date
+        | RuleField::ReplyTo
+        | RuleField::Importance
+        | RuleField::Read
+        | RuleField::Starred => return Err(RuleHereWhy::Unsupported),
         _ => return Err(RuleHereWhy::Text),
     }
     let bytes = condition

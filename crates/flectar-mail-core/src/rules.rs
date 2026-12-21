@@ -71,13 +71,17 @@ pub fn op_fits(field: RuleField, op: RuleOp) -> bool {
         RuleField::Size => matches!(op, RuleOp::Over | RuleOp::Under),
         RuleField::MailingList | RuleField::Header => !matches!(op, RuleOp::Over | RuleOp::Under),
         RuleField::Body => matches!(op, RuleOp::Contains | RuleOp::Matches),
-        RuleField::Attachments => op == RuleOp::Exists,
+        RuleField::Attachments
+        | RuleField::Importance
+        | RuleField::Read
+        | RuleField::Starred => op == RuleOp::Exists,
         RuleField::Date => matches!(op, RuleOp::Before | RuleOp::After | RuleOp::On),
         RuleField::From
         | RuleField::To
         | RuleField::Cc
         | RuleField::ToOrCc
-        | RuleField::Subject => !matches!(op, RuleOp::Over | RuleOp::Under | RuleOp::Exists),
+        | RuleField::Subject
+        | RuleField::ReplyTo => !matches!(op, RuleOp::Over | RuleOp::Under | RuleOp::Exists),
     }
 }
 
@@ -207,7 +211,7 @@ pub(crate) fn check(conn: &Connection, rule: &MailRule) -> Result<()> {
                     return invalid("this account keeps each message in one folder");
                 }
             }
-            RuleAction::Label { label } => {
+            RuleAction::Label { label } | RuleAction::RemoveLabel { label } => {
                 let label = repo::labels::get(conn, *label)?
                     .ok_or_else(|| CoreError::NotFound(format!("label {label}")))?;
                 if label.owner_account_id.is_some() && label.owner_account_id != rule.account_id {
@@ -227,7 +231,9 @@ pub(crate) fn check(conn: &Connection, rule: &MailRule) -> Result<()> {
                 }
             }
             RuleAction::MarkRead
+            | RuleAction::MarkUnread
             | RuleAction::Star
+            | RuleAction::Unstar
             | RuleAction::Archive
             | RuleAction::Trash
             | RuleAction::Junk
@@ -261,6 +267,10 @@ pub(crate) struct Facts {
     pub attachments: Option<bool>,
     /// Milliseconds since the epoch.
     pub date: i64,
+    pub reply_to: Vec<Address>,
+    pub high_importance: bool,
+    pub is_read: bool,
+    pub is_starred: bool,
 }
 
 /// `text` lowercase, at most [`BODY_LIMIT`] of it.
@@ -328,6 +338,7 @@ impl Test {
             RuleField::To => self.addresses_hold(&facts.to),
             RuleField::Cc => self.addresses_hold(&facts.cc),
             RuleField::ToOrCc => self.addresses_hold(facts.to.iter().chain(&facts.cc)),
+            RuleField::ReplyTo => self.addresses_hold(&facts.reply_to),
             RuleField::Subject => self.text_holds(&facts.subject),
             RuleField::MailingList => match (&facts.list_id, self.condition.op) {
                 (Some(_), RuleOp::Exists) => true,
@@ -367,6 +378,9 @@ impl Test {
                 }
             }
             RuleField::Attachments => facts.attachments?,
+            RuleField::Importance => facts.high_importance,
+            RuleField::Read => facts.is_read,
+            RuleField::Starred => facts.is_starred,
             RuleField::Date => {
                 let start = day_start(&self.condition.value)?;
                 let end = start + 24 * 60 * 60 * 1000;
@@ -758,7 +772,8 @@ fn inbox_facts(
     Ok(conn
         .query_row(
             "SELECT m.thread_id, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json,
-                    m.list_id, m.size, m.has_attachments, m.date
+                    m.list_id, m.size, m.has_attachments, m.date, m.reply_to,
+                    m.importance, m.is_read, m.is_starred
              FROM messages m
              WHERE m.id = ?1 AND m.account_id = ?2 AND m.thread_id IS NOT NULL
                AND m.is_draft = 0 AND m.is_outgoing = 0
@@ -786,6 +801,14 @@ fn inbox_facts(
                         list_id: row.get(6)?,
                         size: row.get(7)?,
                         date: row.get(9)?,
+                        reply_to: row
+                            .get::<_, Option<String>>(10)?
+                            .map(|json| repo::parse_addrs(&json, 10))
+                            .transpose()?
+                            .unwrap_or_default(),
+                        high_importance: row.get::<_, i64>(11)? > 0,
+                        is_read: row.get::<_, i64>(12)? != 0,
+                        is_starred: row.get::<_, i64>(13)? != 0,
                         ..Facts::default()
                     },
                     row.get(8)?,
@@ -819,8 +842,11 @@ fn apply(
         RuleAction::Move { folder } => (ActionKind::Move, params(Some(*folder), None)),
         RuleAction::Copy { folder } => (ActionKind::Copy, params(Some(*folder), None)),
         RuleAction::Label { label } => (ActionKind::AddLabel, params(None, Some(*label))),
+        RuleAction::RemoveLabel { label } => (ActionKind::RemoveLabel, params(None, Some(*label))),
         RuleAction::MarkRead => (ActionKind::MarkRead, None),
+        RuleAction::MarkUnread => (ActionKind::MarkUnread, None),
         RuleAction::Star => (ActionKind::Star, None),
+        RuleAction::Unstar => (ActionKind::Unstar, None),
         RuleAction::Archive => (ActionKind::Archive, None),
         RuleAction::Trash => (ActionKind::Trash, None),
         RuleAction::Junk => (ActionKind::Spam, None),
@@ -954,6 +980,17 @@ pub struct InboxMatches {
     /// Messages it can't tell about: rules on the body or attachments need
     /// their body, and rules on any header the original message.
     pub unknown: usize,
+    /// The first matches, with subject and sender, for the editor.
+    pub samples: Vec<RuleMatchSample>,
+}
+
+/// One Inbox message a rule matches, and how its conditions came out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuleMatchSample {
+    pub subject: String,
+    pub from: String,
+    /// One line per condition, for the first match.
+    pub notes: Vec<String>,
 }
 
 /// The incoming mail in the Inbox of `rule`'s account, or of every account,
@@ -1018,12 +1055,53 @@ pub(crate) fn inbox_matches(conn: &Connection, rule: &MailRule) -> Result<InboxM
             facts.headers = header_block(&path).map(|block| crate::mime::header_fields(&block));
         }
         match compiled.matches(&facts) {
-            Some(true) => found.message_ids.push(message_id),
+            Some(true) => {
+                found.message_ids.push(message_id);
+                if found.samples.len() < 5 {
+                    let from = facts
+                        .from
+                        .first()
+                        .map(|address| {
+                            address
+                                .name
+                                .clone()
+                                .filter(|name| !name.is_empty())
+                                .unwrap_or_else(|| address.email.clone())
+                        })
+                        .unwrap_or_default();
+                    found.samples.push(RuleMatchSample {
+                        subject: facts.subject.clone(),
+                        from,
+                        notes: if found.samples.is_empty() {
+                            compiled.notes(&facts)
+                        } else {
+                            Vec::new()
+                        },
+                    });
+                }
+            }
             Some(false) => {}
             None => found.unknown += 1,
         }
     }
     Ok(found)
+}
+
+impl Compiled {
+    fn notes(&self, facts: &Facts) -> Vec<String> {
+        self.tests
+            .iter()
+            .enumerate()
+            .map(|(index, test)| {
+                let outcome = match test.holds(facts) {
+                    Some(true) => "matched",
+                    Some(false) => "did not match",
+                    None => "could not be checked yet",
+                };
+                format!("Condition {}: {outcome}", index + 1)
+            })
+            .collect()
+    }
 }
 
 /// The header block at the start of the message saved at `path`.

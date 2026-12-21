@@ -2354,6 +2354,14 @@ pub enum RuleField {
     Attachments,
     /// The message's date, as YYYY-MM-DD.
     Date,
+    /// The address replies are asked to go to.
+    ReplyTo,
+    /// Whether the message was sent with high importance.
+    Importance,
+    /// Whether the message is read.
+    Read,
+    /// Whether the message is starred.
+    Starred,
 }
 
 /// How a [`RuleCondition`] compares. Text is compared without regard to
@@ -2398,8 +2406,14 @@ pub enum RuleAction {
     Label {
         label: i64,
     },
+    /// Take a label off the message.
+    RemoveLabel {
+        label: i64,
+    },
     MarkRead,
+    MarkUnread,
     Star,
+    Unstar,
     Archive,
     Trash,
     Junk,

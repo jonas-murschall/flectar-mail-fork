@@ -743,6 +743,21 @@ pub fn visible_sync_error(message: &str) -> String {
         "Sign in again. The saved sign-in is no longer valid.".into()
     } else if message.contains("temporarily unavailable") {
         "The sign-in service is temporarily unavailable. Try again later.".into()
+    } else if message == "offline"
+        || message.contains("connection refused")
+        || message.contains("failed to lookup")
+        || message.contains("dns error")
+        || message.contains("network unreachable")
+    {
+        "No connection to the mail server. Check the network and try again.".into()
+    } else if message.contains("timed out") || message.contains("timeout") {
+        "The mail server did not answer in time. Try again.".into()
+    } else if message.contains("asked to wait")
+        || message.contains("rate limit")
+        || message.contains("Too Many Requests")
+        || message.contains("429")
+    {
+        "The mail server asked to wait before the next check.".into()
     } else {
         message.to_owned()
     }
@@ -1107,6 +1122,26 @@ mod tests {
             "<html><title>Sign in to the network</title>",
             false
         )));
+    }
+
+    #[test]
+    fn sync_errors_name_the_network_problem() {
+        assert_eq!(
+            visible_sync_error("offline"),
+            "No connection to the mail server. Check the network and try again."
+        );
+        assert_eq!(
+            visible_sync_error("connection timed out"),
+            "The mail server did not answer in time. Try again."
+        );
+        assert_eq!(
+            visible_sync_error("Gmail asked to wait: User-rate limit exceeded"),
+            "The mail server asked to wait before the next check."
+        );
+        assert_eq!(
+            visible_sync_error("invalid_grant"),
+            "Sign in again. The saved sign-in is no longer valid."
+        );
     }
 
     #[test]

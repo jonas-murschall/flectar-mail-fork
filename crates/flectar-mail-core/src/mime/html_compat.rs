@@ -31,7 +31,7 @@ fn resolve_conditional_comments(html: &str) -> String {
             match conditional(comment) {
                 Some(Conditional::Hidden { keep, body }) => {
                     if hide_depth == 0 && keep {
-                        out.push_str(body);
+                        out.push_str(&resolve_conditional_comments(body));
                     }
                 }
                 Some(Conditional::RevealStart { keep }) => {
@@ -251,8 +251,12 @@ fn rewrite_office_tag(tag: &str, after: &str) -> Option<Rewritten> {
     if name.eq_ignore_ascii_case("v:roundrect")
         || name.eq_ignore_ascii_case("v:rect")
         || name.eq_ignore_ascii_case("v:oval")
+        || name.eq_ignore_ascii_case("v:shape")
     {
         return Some(vml_button(tag, after, name));
+    }
+    if name.eq_ignore_ascii_case("v:background") || name.eq_ignore_ascii_case("v:group") {
+        return Some(vml_surface(tag, after, name));
     }
     if is_office_name(name) {
         let drop_children = name.eq_ignore_ascii_case("xml")
@@ -307,6 +311,12 @@ fn vml_button(tag: &str, after: &str, name: &str) -> Rewritten {
     let mut style = format!(
         "display:inline-block;padding:10px 18px;background:{fill};color:{color};text-decoration:none;border-radius:4px"
     );
+    if let Some(image) = vml_image(&unwrapped.markup) {
+        style.push_str(&format!(
+            ";background-image:url('{}');background-repeat:no-repeat;background-size:cover",
+            escape_attr(image)
+        ));
+    }
     if let Some(width) = css_length(tag, "width") {
         style.push_str(&format!(";width:{width}"));
     }
@@ -316,7 +326,7 @@ fn vml_button(tag: &str, after: &str, name: &str) -> Rewritten {
             escape_attr(href),
             escape_text(label)
         )
-    } else if label.trim().is_empty() {
+    } else if label.trim().is_empty() && vml_image(&unwrapped.markup).is_none() {
         String::new()
     } else {
         format!("<span style=\"{style}\">{}</span>", escape_text(label))
@@ -325,6 +335,56 @@ fn vml_button(tag: &str, after: &str, name: &str) -> Rewritten {
         markup,
         consumed: unwrapped.consumed,
     }
+}
+
+/// A VML background or group becomes a block that keeps its fill and children.
+fn vml_surface(tag: &str, after: &str, name: &str) -> Rewritten {
+    let unwrapped = unwrap_or_drop(tag, after, name, true);
+    let fill = attr(tag, "fillcolor").unwrap_or("transparent");
+    let mut style = format!("display:block;background:{fill}");
+    if let Some(image) = vml_image(&unwrapped.markup).or_else(|| {
+        attr(tag, "src").filter(|value| safe_image(value))
+    }) {
+        style.push_str(&format!(
+            ";background-image:url('{}');background-repeat:no-repeat",
+            escape_attr(image)
+        ));
+    }
+    let inner = rewrite_office_markup(&unwrapped.markup);
+    Rewritten {
+        markup: format!("<div style=\"{style}\">{inner}</div>"),
+        consumed: unwrapped.consumed,
+    }
+}
+
+/// The picture a `v:fill` or `v:imagedata` names, when the address is safe.
+fn vml_image(html: &str) -> Option<&str> {
+    let lower = html.to_ascii_lowercase();
+    for name in ["v:fill", "v:imagedata"] {
+        let mut search = 0;
+        while let Some(rel) = lower[search..].find(name) {
+            let at = search + rel;
+            let tail = &html[at.saturating_sub(1)..];
+            if tail.starts_with('<')
+                && let Some(end) = tag_end(tail)
+                && let Some(src) = attr(&tail[..=end], "src").filter(|value| safe_image(value))
+            {
+                return Some(src);
+            }
+            search = at + name.len();
+        }
+    }
+    None
+}
+
+fn safe_image(value: &str) -> bool {
+    let value = value.trim();
+    let lower = value.to_ascii_lowercase();
+    lower.starts_with("https://")
+        || lower.starts_with("http://")
+        || lower.starts_with("cid:")
+        || lower.starts_with("data:image/")
+        || (!lower.contains(':') && !value.is_empty())
 }
 
 fn is_office_name(name: &str) -> bool {
@@ -421,12 +481,31 @@ fn strip_mso_declarations(css: &str) -> String {
         }
         let decl_end = declaration_end(rest);
         let decl = &rest[..decl_end];
-        if !is_mso_declaration(decl) {
+        if is_mso_hide(decl) {
+            // Outlook hides this with mso-hide. Keep it hidden for this reader
+            // too, so the fallback beside it stays the visible one.
+            out.push_str("display:none");
+            if decl.trim_end().ends_with(';') {
+                out.push(';');
+            }
+        } else if !is_mso_declaration(decl) {
             out.push_str(decl);
         }
         rest = &rest[decl_end..];
     }
     out
+}
+
+fn is_mso_hide(decl: &str) -> bool {
+    let Some((name, value)) = decl.split_once(':') else {
+        return false;
+    };
+    name.trim().eq_ignore_ascii_case("mso-hide")
+        && value
+            .trim()
+            .trim_end_matches(';')
+            .trim()
+            .eq_ignore_ascii_case("all")
 }
 
 fn is_mso_declaration(decl: &str) -> bool {
@@ -668,6 +747,42 @@ mod tests {
             "{prepared}"
         );
         assert!(prepared.contains("margin:0"), "{prepared}");
+    }
+
+    #[test]
+    fn nested_conditionals_keep_the_inner_fallback() {
+        let html = "<!--[if !mso]><!--><!--[if mso]>Outlook<![endif]--><p>Shown</p><!--<![endif]-->";
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("Shown"), "{prepared}");
+        assert!(!prepared.contains("Outlook"), "{prepared}");
+    }
+
+    #[test]
+    fn a_version_test_for_outlook_keeps_the_fallback() {
+        let html = "<!--[if gte mso 9]><p>Outlook only</p><![endif]--><!--[if !mso]><!--><p>Fallback</p><!--<![endif]-->";
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("Fallback"), "{prepared}");
+        assert!(!prepared.contains("Outlook only"), "{prepared}");
+    }
+
+    #[test]
+    fn a_vml_fill_keeps_its_background_picture() {
+        let html = r##"<v:roundrect href="https://news.example/buy" fillcolor="#0b6" style="width:160px"><v:fill src="https://news.example/button.png"/><center>Buy now</center></v:roundrect>"##;
+        let prepared = prepare_email_html(html);
+        assert!(
+            prepared.contains("https://news.example/button.png"),
+            "{prepared}"
+        );
+        assert!(prepared.contains("Buy now"), "{prepared}");
+    }
+
+    #[test]
+    fn mso_hide_stays_hidden() {
+        let html = r#"<p style="mso-hide:all">Hidden spacer</p><p>Visible</p>"#;
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("display:none"), "{prepared}");
+        assert!(!prepared.contains("mso-hide"), "{prepared}");
+        assert!(prepared.contains("Visible"), "{prepared}");
     }
 
     #[test]

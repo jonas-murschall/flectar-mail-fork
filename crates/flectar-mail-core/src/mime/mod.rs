@@ -7694,6 +7694,52 @@ mod tests {
     }
 
     #[test]
+    fn outlook_table_fixture_keeps_the_nested_note() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/outlook-nested-tables.html"
+        ));
+        assert!(cleaned.contains("Quarterly note"), "{cleaned}");
+        assert!(cleaned.contains("Reply by Friday"), "{cleaned}");
+        assert!(cleaned.contains("colspan"), "{cleaned}");
+        assert!(!cleaned.contains("o:p"), "{cleaned}");
+    }
+
+    #[test]
+    fn vml_background_fixture_keeps_the_html_fallback() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/vml-background.html"
+        ));
+        assert!(cleaned.contains("Spring letter"), "{cleaned}");
+        assert!(cleaned.contains("https://news.example/read"), "{cleaned}");
+        assert!(!cleaned.contains("Outlook button"), "{cleaned}");
+        assert!(!cleaned.contains("news.example/hidden"), "{cleaned}");
+    }
+
+    #[test]
+    fn outlook_version_fixture_keeps_both_fallbacks() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/outlook-version-fallback.html"
+        ));
+        assert!(
+            cleaned.contains("This fallback is for every other reader."),
+            "{cleaned}"
+        );
+        assert!(cleaned.contains("Nested fallback stays visible."), "{cleaned}");
+        assert!(!cleaned.contains("Outlook only layout"), "{cleaned}");
+        assert!(!cleaned.contains("Nested Outlook text"), "{cleaned}");
+    }
+
+    #[test]
+    fn spacer_table_fixture_hides_the_outlook_spacer() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/spacer-table.html"
+        ));
+        assert!(cleaned.contains("Invoice 1842 is ready."), "{cleaned}");
+        assert!(cleaned.contains("display:none"), "{cleaned}");
+        assert!(!cleaned.contains("mso-hide"), "{cleaned}");
+    }
+
+    #[test]
     fn vml_fixture_becomes_a_normal_link() {
         let cleaned = sanitize_html(include_str!(
             "../../../../resources/test-emails/vml-button.html"

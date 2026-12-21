@@ -433,7 +433,10 @@ pub(crate) fn apply_warm_start_snapshot(
                 sync_error: account
                     .sync_error
                     .as_deref()
-                    .map(flectar_mail_core::oauth::tokens::visible_sync_error)
+                    .map(|error| {
+                        let detail = flectar_mail_core::oauth::tokens::visible_sync_error(error);
+                        format!("{}: {detail}", account.label())
+                    })
                     .unwrap_or_default()
                     .into(),
                 checked_day,

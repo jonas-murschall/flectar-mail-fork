@@ -140,7 +140,10 @@ pub(super) fn resolve(conn: &Connection, account_id: i64) -> Result<Vec<Rule>> {
                     RuleAction::Star
                     | RuleAction::Copy { .. }
                     | RuleAction::Forward { .. }
-                    | RuleAction::Delete => Action::Not(RuleHereWhy::Unsupported),
+                    | RuleAction::Delete
+                    | RuleAction::MarkUnread
+                    | RuleAction::Unstar
+                    | RuleAction::RemoveLabel { .. } => Action::Not(RuleHereWhy::Unsupported),
                 });
             }
             Ok(Rule {
@@ -205,7 +208,14 @@ fn condition(condition: &RuleCondition) -> std::result::Result<Condition, RuleHe
             return Err(RuleHereWhy::Address);
         }
         (RuleField::Attachments, _) => return Err(RuleHereWhy::Attachments),
-        (RuleField::Date, _) => return Err(RuleHereWhy::Unsupported),
+        (
+            RuleField::Date
+            | RuleField::ReplyTo
+            | RuleField::Importance
+            | RuleField::Read
+            | RuleField::Starred,
+            _,
+        ) => return Err(RuleHereWhy::Unsupported),
         (RuleField::Size, _) => return Err(RuleHereWhy::Size),
         (RuleField::Subject | RuleField::Header | RuleField::MailingList | RuleField::Body, _) => {
             return Err(RuleHereWhy::Text);

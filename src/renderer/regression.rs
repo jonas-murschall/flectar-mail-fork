@@ -27,6 +27,10 @@ fn email_fixtures_lay_out() {
         include_str!("../../resources/test-emails/outlook-conditional.html"),
         include_str!("../../resources/test-emails/vml-button.html"),
         include_str!("../../resources/test-emails/inline-media.html"),
+        include_str!("../../resources/test-emails/outlook-nested-tables.html"),
+        include_str!("../../resources/test-emails/vml-background.html"),
+        include_str!("../../resources/test-emails/outlook-version-fallback.html"),
+        include_str!("../../resources/test-emails/spacer-table.html"),
     ] {
         let prepared = prepare_email_html(html).unwrap_or_else(|error| panic!("{error}"));
         assert!(prepared.node_count > 0);

@@ -123,12 +123,16 @@ impl AccountActivity {
             },
             reason: match phase {
                 Phase::Failed | Phase::Waiting => {
-                    account
+                    let detail = account
                         .sync_error
                         .as_deref()
                         .map(flectar_mail_core::oauth::tokens::visible_sync_error)
-                        .unwrap_or_default()
-                        .into()
+                        .unwrap_or_default();
+                    if detail.is_empty() {
+                        SharedString::new()
+                    } else {
+                        format!("{}: {detail}", account.label()).into()
+                    }
                 }
                 _ => SharedString::new(),
             },

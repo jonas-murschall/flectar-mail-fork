@@ -67,6 +67,8 @@ pub(crate) enum Action {
     Star,
     Forward { address: String },
     Delete,
+    /// The app does this, and the server script leaves the rule here.
+    StayHere,
 }
 
 /// A folder a rule files into.
@@ -250,6 +252,9 @@ fn test(condition: &RuleCondition, engine: &Engine, needs: &mut Needs) -> Result
             _ => return Err(Why::Pattern),
         },
         RuleField::Attachments => return Err(Why::Attachments),
+        RuleField::ReplyTo | RuleField::Importance | RuleField::Read | RuleField::Starred => {
+            return Err(Why::Value);
+        }
         RuleField::Date => {
             needs.add(engine, "date")?;
             needs.add(engine, "relational")?;
@@ -437,6 +442,7 @@ fn commands(rule: &Rule, engine: &Engine, needs: &mut Needs) -> Result<Vec<Strin
                 forwards.push(address.clone());
             }
             Action::Delete => discard = true,
+            Action::StayHere => return Err(Why::Value),
         }
     }
     let mut commands = Vec::new();

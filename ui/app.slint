@@ -3495,7 +3495,9 @@ export component AppWindow inherits Window {
         title: @tr("Run this rule on the Inbox?");
         subject: MailRules.name;
         description: @tr("It matches one message there now." | "It matches {n} messages there now." % MailRules.run-count);
-        detail: MailRules.run-unknown > 0
+        detail: MailRules.run-detail != ""
+            ? MailRules.run-detail
+            : MailRules.run-unknown > 0
             ? @tr("One more can only be checked once its body is downloaded." | "{n} more can only be checked once their bodies are downloaded." % MailRules.run-unknown)
             : @tr("Undo takes it back.");
         confirm-label: @tr("Run rule");

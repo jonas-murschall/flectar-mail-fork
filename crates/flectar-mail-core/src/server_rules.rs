@@ -137,6 +137,9 @@ fn resolve(conn: &Connection, account_id: i64) -> Result<Vec<Rule>> {
                         },
                         RuleAction::MarkRead => Action::MarkRead,
                         RuleAction::Star => Action::Star,
+                        RuleAction::MarkUnread
+                        | RuleAction::Unstar
+                        | RuleAction::RemoveLabel { .. } => Action::StayHere,
                         // As archiving does in the app, into All Mail when
                         // there's no Archive.
                         RuleAction::Archive => Action::Move {

@@ -40,6 +40,10 @@ fn address(name: Option<&str>, email: &str) -> Address {
 
 fn facts() -> Facts {
     Facts {
+        reply_to: vec![address(None, "replies@example.com")],
+        high_importance: true,
+        is_read: false,
+        is_starred: true,
         subject: "  Your Weekly Digest ".into(),
         from: vec![address(Some("Example News"), "News@Example.com")],
         to: vec![address(None, "me@test.dev")],
@@ -52,6 +56,17 @@ fn facts() -> Facts {
 
 fn holds(condition: RuleCondition) -> Option<bool> {
     Test::new(&condition).holds(&facts())
+}
+
+#[test]
+fn reply_address_importance_read_and_star_can_be_tested() {
+    use RuleField::*;
+    use RuleOp::*;
+    assert_eq!(holds(condition(ReplyTo, Is, "replies@example.com")), Some(true));
+    assert_eq!(holds(condition(Importance, Exists, "")), Some(true));
+    assert_eq!(holds(condition(Read, Exists, "")), Some(false));
+    assert_eq!(holds(not(condition(Read, Exists, ""))), Some(true));
+    assert_eq!(holds(condition(Starred, Exists, "")), Some(true));
 }
 
 #[test]
@@ -446,6 +461,9 @@ fn header_names_and_the_new_fields_are_checked() {
     assert!(!op_fits(RuleField::Body, RuleOp::StartsWith));
     assert!(op_fits(RuleField::Attachments, RuleOp::Exists));
     assert!(!op_fits(RuleField::Attachments, RuleOp::Is));
+    assert!(op_fits(RuleField::ReplyTo, RuleOp::Contains));
+    assert!(op_fits(RuleField::Read, RuleOp::Exists));
+    assert!(!op_fits(RuleField::Starred, RuleOp::Contains));
     assert!(op_fits(RuleField::Header, RuleOp::Exists));
 
     let (conn, _) = mailbox("news@example.com", "Digest");
@@ -646,7 +664,8 @@ fn a_rule_counts_and_runs_on_the_inbox_mail_it_matches_now() {
         inbox_matches(&conn, &on_body).unwrap(),
         InboxMatches {
             message_ids: Vec::new(),
-            unknown: 2
+            unknown: 2,
+            samples: Vec::new(),
         }
     );
     repo::messages::store_body(&conn, note, Some("Lunch at noon?"), None, None, false, None)

@@ -24,6 +24,14 @@ export global RuleChoices {
         @tr("rule field" => "Body"),
         @tr("rule field" => "Attachments"),
         @tr("rule field" => "Date"),
+        @tr("rule field" => "Reply-To"),
+        @tr("rule field" => "Importance"),
+        @tr("rule field" => "Read"),
+        @tr("rule field" => "Starred"),
+    ];
+    out property <[string]> flag-ops: [
+        @tr("rule comparison" => "yes"),
+        @tr("rule comparison" => "no"),
     ];
     out property <[string]> date-ops: [
         @tr("rule comparison" => "is before"),
@@ -81,6 +89,9 @@ export global RuleChoices {
         @tr("Show in category"),
         @tr("Forward to"),
         @tr("Delete"),
+        @tr("Mark as unread"),
+        @tr("Remove star"),
+        @tr("Remove label"),
     ];
     out property <[string]> actions-with-copy: [
         @tr("Move to folder"),
@@ -93,6 +104,9 @@ export global RuleChoices {
         @tr("Show in category"),
         @tr("Forward to"),
         @tr("Delete"),
+        @tr("Mark as unread"),
+        @tr("Remove star"),
+        @tr("Remove label"),
         @tr("Copy to folder"),
     ];
 }
@@ -147,17 +161,19 @@ component RuleCondition inherits Rectangle {
     private property <bool> body: root.field == 8;
     private property <bool> attachments: root.field == 9;
     private property <bool> date: root.field == 10;
+    private property <bool> flag: root.field == 12 || root.field == 13 || root.field == 14;
     // A mailing list and a header start with whether there is one.
     private property <bool> presence: root.field == 5 || root.named-header;
     private property <[string]> ops: root.size ? RuleChoices.size-ops
         : root.presence ? RuleChoices.list-ops
         : root.body ? RuleChoices.body-ops
         : root.attachments ? RuleChoices.attachment-ops
+        : root.flag ? RuleChoices.flag-ops
         : root.date ? RuleChoices.date-ops : RuleChoices.text-ops;
-    private property <bool> needs-value: !root.attachments && !(root.presence && root.op < 2);
+    private property <bool> needs-value: !root.attachments && !root.flag && !(root.presence && root.op < 2);
     private property <bool> pattern: root.presence ? root.op >= 8
         : root.body ? root.op >= 2
-        : !root.size && !root.attachments && !root.date && root.op >= 6;
+        : !root.size && !root.attachments && !root.flag && !root.date && root.op >= 6;
 
     height: layout.preferred-height;
     accessible-role: groupbox;
@@ -249,9 +265,9 @@ component RuleAction inherits Rectangle {
     in-out property <int> target;
     in-out property <string> address;
     // Moves and copies file into folders, labels into labels.
-    private property <bool> to-folder: root.kind == 0 || root.kind == 10;
+    private property <bool> to-folder: root.kind == 0 || root.kind == 13;
     private property <bool> to-address: root.kind == 8;
-    private property <bool> to-label: root.kind == 1;
+    private property <bool> to-label: root.kind == 1 || root.kind == 12;
     private property <bool> to-tab: root.kind == 7;
     private property <bool> has-target: root.to-folder || root.to-label || root.to-tab;
     private property <[string]> targets: root.to-folder ? MailRules.folders
