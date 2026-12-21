@@ -7,7 +7,8 @@
 pub fn prepare_email_html(html: &str) -> String {
     let revealed = resolve_conditional_comments(html);
     let without_office = rewrite_office_markup(&revealed);
-    strip_mso_css(&without_office)
+    let css = strip_mso_css(&without_office);
+    presentational_attributes(&css)
 }
 
 fn resolve_conditional_comments(html: &str) -> String {
@@ -472,9 +473,13 @@ fn strip_mso_declarations(css: &str) -> String {
             if open < semi
                 && let Some(block) = balanced_block(rest)
             {
-                out.push_str(&rest[..=open]);
-                out.push_str(&strip_mso_declarations(&rest[open + 1..block - 1]));
-                out.push('}');
+                // `* html` and `* + html` are Outlook and old Internet Explorer
+                // only. The fallback rule beside them stays.
+                if !is_outlook_selector(&rest[..open]) {
+                    out.push_str(&rest[..=open]);
+                    out.push_str(&strip_mso_declarations(&rest[open + 1..block - 1]));
+                    out.push('}');
+                }
                 rest = &rest[block..];
                 continue;
             }
@@ -508,15 +513,186 @@ fn is_mso_hide(decl: &str) -> bool {
             .eq_ignore_ascii_case("all")
 }
 
+fn is_outlook_selector(selector: &str) -> bool {
+    let compact: String = selector
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    compact.starts_with("*html") || compact.starts_with("*+html")
+}
+
 fn is_mso_declaration(decl: &str) -> bool {
-    let name = decl
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .trim_start_matches(['*', '_', '#'])
+    let name = decl.split(':').next().unwrap_or("").trim();
+    // `*width` and `_width` are property hacks for Outlook and old Internet
+    // Explorer. A real property never starts that way.
+    if name.starts_with(['*', '_']) {
+        return true;
+    }
+    let name = name
+        .trim_start_matches('#')
         .to_ascii_lowercase();
     name.starts_with("mso-") || name.starts_with("-ms-")
+}
+
+/// Newsletter tables often set width, color and alignment as attributes.
+/// Blitz reads CSS, so those attributes become inline declarations. A table's
+/// `cellpadding` becomes padding on its cells.
+fn presentational_attributes(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    let mut cell_padding: Vec<Option<String>> = Vec::new();
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        if tail.starts_with("<!--") {
+            let (comment, after) = split_comment(tail);
+            out.push_str(comment);
+            rest = after;
+            continue;
+        }
+        let Some(end) = tag_end(tail) else {
+            out.push_str(tail);
+            return out;
+        };
+        let tag = &tail[..=end];
+        if let Some(name) = closing_name(tag) {
+            if name.eq_ignore_ascii_case("table") {
+                cell_padding.pop();
+            }
+            out.push_str(tag);
+        } else if let Some(name) = tag_name(tag) {
+            let lower = name.to_ascii_lowercase();
+            if lower == "table" {
+                cell_padding.push(length_attr(tag, "cellpadding"));
+            }
+            let padding = if lower == "td" || lower == "th" {
+                cell_padding.last().and_then(|padding| padding.as_deref())
+            } else {
+                None
+            };
+            out.push_str(&apply_presentational(tag, &lower, padding));
+        } else {
+            out.push_str(tag);
+        }
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn closing_name(tag: &str) -> Option<&str> {
+    let tag = tag.strip_prefix("</")?;
+    let end = tag
+        .find(|ch: char| ch.is_ascii_whitespace() || ch == '>')
+        .unwrap_or(tag.len());
+    Some(&tag[..end])
+}
+
+fn apply_presentational(tag: &str, name: &str, cell_padding: Option<&str>) -> String {
+    if !matches!(name, "table" | "tr" | "td" | "th") {
+        return tag.to_string();
+    }
+    let mut extra = String::new();
+    if let Some(width) = length_attr(tag, "width") {
+        extra.push_str(&format!("width:{width};"));
+    }
+    if let Some(height) = length_attr(tag, "height") {
+        extra.push_str(&format!("height:{height};"));
+    }
+    if let Some(color) = color_attr(tag, "bgcolor") {
+        extra.push_str(&format!("background-color:{color};"));
+    }
+    if name == "table" {
+        if let Some(spacing) = length_attr(tag, "cellspacing") {
+            extra.push_str(&format!("border-spacing:{spacing};"));
+        }
+        if attr(tag, "border").is_some_and(|border| border == "0") {
+            extra.push_str("border-width:0;");
+        }
+        if attr(tag, "align").is_some_and(|align| align.eq_ignore_ascii_case("center")) {
+            extra.push_str("margin-left:auto;margin-right:auto;");
+        }
+    }
+    if matches!(name, "td" | "th" | "tr") {
+        if let Some(align) = keyword_attr(tag, "align", &["left", "center", "right", "justify"]) {
+            extra.push_str(&format!("text-align:{align};"));
+        }
+        if let Some(valign) = keyword_attr(tag, "valign", &["top", "middle", "bottom", "baseline"])
+        {
+            extra.push_str(&format!("vertical-align:{valign};"));
+        }
+    }
+    if matches!(name, "td" | "th")
+        && let Some(padding) = cell_padding
+        && attr(tag, "style").is_none_or(|style| !style.to_ascii_lowercase().contains("padding"))
+    {
+        extra.push_str(&format!("padding:{padding};"));
+    }
+    if extra.is_empty() {
+        tag.to_string()
+    } else {
+        merge_style(tag, &extra)
+    }
+}
+
+fn length_attr(tag: &str, name: &str) -> Option<String> {
+    let value = attr(tag, name)?.trim();
+    if value.is_empty()
+        || !value
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '%' | 'p' | 'x'))
+    {
+        return None;
+    }
+    let lower = value.to_ascii_lowercase();
+    if lower.ends_with('%') || lower.ends_with("px") {
+        Some(lower)
+    } else if lower.chars().all(|ch| ch.is_ascii_digit() || ch == '.') {
+        Some(format!("{lower}px"))
+    } else {
+        None
+    }
+}
+
+fn color_attr(tag: &str, name: &str) -> Option<String> {
+    let value = attr(tag, name)?.trim();
+    let lower = value.to_ascii_lowercase();
+    let hex = lower.strip_prefix('#').unwrap_or(&lower);
+    let plain = hex.chars().all(|ch| ch.is_ascii_hexdigit())
+        && matches!(hex.len(), 3 | 4 | 6 | 8)
+        && lower.starts_with('#');
+    let named = lower.chars().all(|ch| ch.is_ascii_alphabetic()) && (1..=20).contains(&lower.len());
+    if plain || named { Some(lower) } else { None }
+}
+
+fn keyword_attr<'a>(tag: &'a str, name: &str, allowed: &[&str]) -> Option<String> {
+    let value = attr(tag, name)?.trim().to_ascii_lowercase();
+    allowed
+        .iter()
+        .any(|word| *word == value)
+        .then_some(value)
+}
+
+fn merge_style(tag: &str, extra: &str) -> String {
+    if let Some((before, value, after)) = find_attr(tag, "style") {
+        let sep = if value.trim().is_empty() || value.trim_end().ends_with(';') {
+            ""
+        } else {
+            ";"
+        };
+        format!("{before}style=\"{value}{sep}{extra}\"{after}")
+    } else if let Some(end) = tag.rfind('>') {
+        let slash = tag[..end].trim_end().ends_with('/');
+        let head = tag[..end].trim_end().trim_end_matches('/').trim_end();
+        if slash {
+            format!("{head} style=\"{extra}\" />")
+        } else {
+            format!("{head} style=\"{extra}\">")
+        }
+    } else {
+        tag.to_string()
+    }
 }
 
 fn declaration_end(css: &str) -> usize {
@@ -783,6 +959,61 @@ mod tests {
         assert!(prepared.contains("display:none"), "{prepared}");
         assert!(!prepared.contains("mso-hide"), "{prepared}");
         assert!(prepared.contains("Visible"), "{prepared}");
+    }
+
+    #[test]
+    fn a_ghost_table_keeps_the_fallback_button() {
+        let html = include_str!("../../../../resources/test-emails/ghost-table-newsletter.html");
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("Open the offer"), "{prepared}");
+        assert!(
+            prepared.contains("https://news.example/offer"),
+            "{prepared}"
+        );
+        assert!(prepared.contains("Right column stays"), "{prepared}");
+        assert!(!prepared.contains("role=\"presentation\""), "{prepared}");
+    }
+
+    #[test]
+    fn table_attributes_become_css() {
+        let html = include_str!("../../../../resources/test-emails/nested-attribute-tables.html");
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("width:600px"), "{prepared}");
+        assert!(prepared.contains("background-color:#123456"), "{prepared}");
+        assert!(prepared.contains("text-align:center"), "{prepared}");
+        assert!(prepared.contains("padding:12px"), "{prepared}");
+        assert!(prepared.contains("Pay invoice"), "{prepared}");
+        assert!(prepared.contains("<table"), "{prepared}");
+    }
+
+    #[test]
+    fn outlook_list_text_stays_and_property_hacks_go() {
+        let html = include_str!("../../../../resources/test-emails/outlook-list.html");
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("Agenda for Monday"), "{prepared}");
+        assert!(prepared.contains("Bring the signed copy"), "{prepared}");
+        assert!(!prepared.contains("* html"), "{prepared}");
+        assert!(!prepared.contains("* + html"), "{prepared}");
+        assert!(!prepared.contains("*margin-left"), "{prepared}");
+        assert!(!prepared.contains("_margin-left"), "{prepared}");
+        assert!(prepared.contains("margin-left: 0") || prepared.contains("margin-left:0"), "{prepared}");
+    }
+
+    #[test]
+    fn a_vml_textbox_keeps_its_label_and_picture() {
+        let html = include_str!("../../../../resources/test-emails/vml-textbox.html");
+        let prepared = prepare_email_html(html);
+        assert!(prepared.contains("View the receipt"), "{prepared}");
+        assert!(
+            prepared.contains("https://billing.example/receipt"),
+            "{prepared}"
+        );
+        assert!(
+            prepared.contains("https://billing.example/button.png"),
+            "{prepared}"
+        );
+        assert!(!prepared.contains("v:textbox"), "{prepared}");
+        assert!(!prepared.contains("v:roundrect"), "{prepared}");
     }
 
     #[test]

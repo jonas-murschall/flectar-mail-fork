@@ -1747,6 +1747,19 @@ and CSS, so this pushes the renderer into demanding territory. We currently
 carry several patches on top of Blitz and hope to upstream as much of that work
 as possible over time.
 
+Before Blitz sees a message, Flectar Mail rewrites the markup Outlook and
+newsletters disagree on. Conditional comments keep the fallback meant for
+readers that are not Outlook. Newsletter tables that set width, color and
+alignment as attributes keep those as CSS. VML buttons and backgrounds become
+ordinary links and blocks, including a text box and a safe background picture.
+Outlook-only CSS (`mso-*`, `* html`, and `*property` or `_property` hacks) is
+left out, and a part Outlook hides with `mso-hide:all` stays hidden so the
+fallback beside it remains the one on screen.
+
+That still is not a full Word page layout, and VML shapes other than a button
+or a background are not drawn as vectors. Markup nested more than 256 elements
+deep is shown as text. Remote pictures stay blocked until you load them.
+
 If you find an email that renders incorrectly, please
 [report it](https://github.com/flectar/mail/issues). This approach is still
 experimental, but it is also a major reason Flectar Mail can remain so

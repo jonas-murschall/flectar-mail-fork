@@ -7740,6 +7740,48 @@ mod tests {
     }
 
     #[test]
+    fn ghost_table_fixture_keeps_the_button() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/ghost-table-newsletter.html"
+        ));
+        assert!(cleaned.contains("Open the offer"), "{cleaned}");
+        assert!(cleaned.contains("https://news.example/offer"), "{cleaned}");
+        assert!(cleaned.contains("Right column stays"), "{cleaned}");
+        assert!(!cleaned.contains("presentation"), "{cleaned}");
+    }
+
+    #[test]
+    fn nested_tables_keep_their_button_and_structure() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/nested-attribute-tables.html"
+        ));
+        assert!(cleaned.contains("Pay invoice"), "{cleaned}");
+        assert!(cleaned.contains("https://billing.example/pay"), "{cleaned}");
+        assert!(cleaned.contains("<table"), "{cleaned}");
+        assert!(cleaned.contains("width:600px") || cleaned.contains("width=\"600\""), "{cleaned}");
+    }
+
+    #[test]
+    fn outlook_list_fixture_keeps_the_items() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/outlook-list.html"
+        ));
+        assert!(cleaned.contains("Agenda for Monday"), "{cleaned}");
+        assert!(cleaned.contains("Bring the signed copy"), "{cleaned}");
+        assert!(!cleaned.contains("mso-list"), "{cleaned}");
+    }
+
+    #[test]
+    fn vml_textbox_fixture_keeps_the_label() {
+        let cleaned = sanitize_html(include_str!(
+            "../../../../resources/test-emails/vml-textbox.html"
+        ));
+        assert!(cleaned.contains("View the receipt"), "{cleaned}");
+        assert!(cleaned.contains("https://billing.example/receipt"), "{cleaned}");
+        assert!(!cleaned.contains("v:textbox"), "{cleaned}");
+    }
+
+    #[test]
     fn vml_fixture_becomes_a_normal_link() {
         let cleaned = sanitize_html(include_str!(
             "../../../../resources/test-emails/vml-button.html"
