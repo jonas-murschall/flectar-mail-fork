@@ -37,6 +37,7 @@ export component AccountDiscoveryNotice inherits VerticalLayout {
             : AccountDiscovery.source == "mail-host" ? @tr("{0}'s mail goes to servers at {1}, so these are {1}'s settings. DNS answers can be forged, so check the server names before connecting.", AccountDiscovery.domain, AccountDiscovery.mail-host)
             : !AccountDiscovery.trusted ? @tr("These settings for {} came over an unencrypted connection and could have been changed on the way. Check the server names before connecting.", AccountDiscovery.domain)
             : AccountDiscovery.source == "database" ? @tr("Server settings for {} are filled in from the public provider database. Check them before connecting.", AccountDiscovery.domain)
+            : AccountDiscovery.source == "built-in" ? @tr("Server settings for {} are filled in from the servers Flectar Mail knows for this provider. Check them before connecting.", AccountDiscovery.domain)
             : @tr("Server settings are filled in from {}'s own configuration.", AccountDiscovery.domain);
         color: AccountDiscovery.state == "found" && !AccountDiscovery.trusted ? AppTheme.destructive : root.text-color;
         font-size: TypeScale.caption;

@@ -442,3 +442,60 @@ async fn dns_is_asked_only_when_the_domain_itself_has_nothing() {
     assert_eq!(found, None);
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn known_german_providers_fill_in_when_lookups_find_nothing() {
+    let fetch = fake(Vec::new());
+    for (address, imap, smtp, username) in [
+        ("ada@web.de", "imap.web.de", "smtp.web.de", "ada"),
+        ("ada@gmx.de", "imap.gmx.net", "mail.gmx.net", "ada@gmx.de"),
+        (
+            "ada@t-online.de",
+            "secureimap.t-online.de",
+            "securesmtp.t-online.de",
+            "ada@t-online.de",
+        ),
+        ("ada@online.de", "imap.1und1.de", "smtp.1und1.de", "ada@online.de"),
+    ] {
+        let found = discover_with(address, &fetch, &no_mail_host())
+            .await
+            .unwrap();
+        assert_eq!(found.source, Source::BuiltIn, "{address}");
+        assert!(found.trusted, "{address}");
+        let incoming = found.imap.unwrap();
+        assert_eq!(incoming.host, imap, "{address}");
+        assert_eq!(incoming.port, 993, "{address}");
+        assert_eq!(incoming.username.as_deref(), Some(username), "{address}");
+        assert_eq!(found.smtp.unwrap().host, smtp, "{address}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_provider_file_still_wins_over_the_built_in_servers() {
+    let fetch = fake(vec![(
+        "https://autoconfig.web.de/mail/config-v1.1.xml",
+        10,
+        PROVIDER_FILE,
+    )]);
+    let found = discover_with("ada@web.de", &fetch, &no_mail_host())
+        .await
+        .unwrap();
+    assert_eq!(found.source, Source::Provider);
+    assert_eq!(found.imap.unwrap().host, "imap.example.com");
+}
+
+#[test]
+fn outdated_provider_hosts_are_corrected() {
+    assert_eq!(
+        super::corrected_host("ada@gmx.de", "imap.gmx.de", true).as_deref(),
+        Some("imap.gmx.net")
+    );
+    assert_eq!(
+        super::corrected_host("ada@t-online.de", "mail.t-online.de", false).as_deref(),
+        Some("securesmtp.t-online.de")
+    );
+    assert_eq!(
+        super::corrected_host("ada@gmx.de", "imap.gmx.net", true),
+        None
+    );
+}

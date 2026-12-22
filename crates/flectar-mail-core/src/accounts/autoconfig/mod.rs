@@ -77,6 +77,9 @@ pub enum Source {
     /// The configuration of the provider whose server takes the domain's
     /// mail, found through the domain's MX record.
     MailHost,
+    /// Servers Flectar Mail keeps for a provider, used when the lookups
+    /// find nothing. These are the servers Thunderbird publishes for it.
+    BuiltIn,
 }
 
 /// The settings found for an email address.
@@ -277,6 +280,14 @@ pub(crate) async fn discover_with(
     if let Some(found) = first_found(&lookups(&domain), fetch, &placeholders).await {
         return Some(found);
     }
+    // A lookup that failed once may answer on a second try. A provider file
+    // still wins over the servers kept here.
+    if let Some(found) = first_found(&lookups(&domain), fetch, &placeholders).await {
+        return Some(found);
+    }
+    if let Some(found) = known_provider(address) {
+        return Some(found);
+    }
     // Only when nothing above was found (the draft's section 4.3).
     let host = mail_host(domain.clone()).await?;
     let (full, base) = mail_host_domains(&host)?;
@@ -325,6 +336,80 @@ async fn first_found(
         }
     }
     None
+}
+
+/// Servers Thunderbird publishes for providers whose lookup often fails or
+/// times out. Used only when the provider file and the public database
+/// found nothing.
+pub fn known_provider(address: &str) -> Option<Discovery> {
+    let (local, domain) = split_address(address)?;
+    let (name, imap, pop3, smtp, username) = match domain.as_str() {
+        "web.de" => (
+            "WEB.DE",
+            "imap.web.de",
+            "pop3.web.de",
+            "smtp.web.de",
+            local,
+        ),
+        "gmx.de" | "gmx.net" | "gmx.at" | "gmx.ch" | "gmx.eu" | "gmx.biz" | "gmx.org"
+        | "gmx.info" => (
+            "GMX",
+            "imap.gmx.net",
+            "pop.gmx.net",
+            "mail.gmx.net",
+            address.trim().to_owned(),
+        ),
+        "t-online.de" | "magenta.de" => (
+            "T-Online",
+            "secureimap.t-online.de",
+            "securepop.t-online.de",
+            "securesmtp.t-online.de",
+            address.trim().to_owned(),
+        ),
+        "online.de" | "onlinehome.de" => (
+            "1&1",
+            "imap.1und1.de",
+            "pop.1und1.de",
+            "smtp.1und1.de",
+            address.trim().to_owned(),
+        ),
+        _ => return None,
+    };
+    let server = |host: &str, port: u16| MailServer {
+        host: host.to_owned(),
+        port,
+        security: ConnectionSecurity::Tls,
+        username: Some(username.clone()),
+    };
+    Some(Discovery {
+        source: Source::BuiltIn,
+        trusted: true,
+        mail_host: None,
+        provider_name: Some(name.to_owned()),
+        imap: Some(server(imap, 993)),
+        pop3: Some(server(pop3, 995)),
+        smtp: Some(server(smtp, 465)),
+        jmap: None,
+        caldav: None,
+        carddav: None,
+    })
+}
+
+/// Replace a host these providers no longer use with the one they publish.
+pub fn corrected_host(email: &str, host: &str, incoming: bool) -> Option<String> {
+    let found = known_provider(email)?;
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    let replacement = match (found.provider_name.as_deref(), incoming, host.as_str()) {
+        (Some("GMX"), true, "imap.gmx.de" | "imap.gmx.com") => found.imap?.host,
+        (Some("GMX"), false, "mail.gmx.de" | "smtp.gmx.de" | "smtp.gmx.net") => found.smtp?.host,
+        (Some("T-Online"), true, "imap.t-online.de" | "mail.t-online.de") => found.imap?.host,
+        (Some("T-Online"), false, "smtp.t-online.de" | "mail.t-online.de") => found.smtp?.host,
+        (Some("1&1"), true, "imap.online.de") => found.imap?.host,
+        (Some("1&1"), false, "smtp.online.de" | "mail.online.de") => found.smtp?.host,
+        (Some("WEB.DE"), true, "imap.web.de") => return None,
+        _ => return None,
+    };
+    Some(replacement)
 }
 
 /// The address's local part and its domain in lowercase ASCII (IDNA).

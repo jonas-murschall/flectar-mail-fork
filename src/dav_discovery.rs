@@ -151,6 +151,7 @@ fn source_name(source: DavSource) -> &'static str {
         DavSource::Config(Source::Provider) => "provider",
         DavSource::Config(Source::Database) => "database",
         DavSource::Config(Source::MailHost) => "mail-host",
+        DavSource::Config(Source::BuiltIn) => "built-in",
         DavSource::Dns => "dns",
         DavSource::WellKnown => "website",
     }

@@ -323,7 +323,13 @@ as long as you haven't changed them, and the form says where they came from.
 Settings that came over plain HTTP or through DNS could have been changed on
 the way, so **Connect account** waits until you check the server names and tick
 **I checked these servers and trust them**. Your other accounts on the same domain, and
-Gmail's servers for a Gmail address, fill in the form without a lookup.
+Gmail's servers for a Gmail address, fill in the form without a lookup. When
+those lookups find nothing, Flectar Mail fills in the servers it knows for
+WEB.DE, GMX, T-Online and 1&1 (`online.de`). A failed lookup is tried once
+more first. WEB.DE and GMX need POP3 and IMAP allowed once in the webmail
+settings. T-Online needs the E-Mail password, not the password for the
+website. A rejected sign-in says which of these the provider expects. Only a
+timeout or a dropped connection is tried again; a wrong password is not.
 
 Adding a CalDAV calendar or connecting CardDAV contacts to one of these accounts
 fills in the server address the same way. The provider's configuration file

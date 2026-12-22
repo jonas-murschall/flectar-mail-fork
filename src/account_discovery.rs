@@ -216,6 +216,7 @@ fn apply(app: &AppWindow, email: &str, domain: &str, found: Option<&Discovery>) 
             Source::Provider => "provider",
             Source::Database => "database",
             Source::MailHost => "mail-host",
+            Source::BuiltIn => "built-in",
         }
         .into(),
     );

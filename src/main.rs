@@ -7820,6 +7820,28 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 return;
             };
             app.set_sync_status(progress);
+            if let Some(host) = flectar_mail_core::accounts::autoconfig::corrected_host(
+                email.as_str(),
+                incoming_host.as_str(),
+                true,
+            ) {
+                app.set_incoming_host(host.into());
+                app.set_incoming_port("993".into());
+                app.set_incoming_security("tls".into());
+            }
+            if let Some(host) = flectar_mail_core::accounts::autoconfig::corrected_host(
+                email.as_str(),
+                smtp_host.as_str(),
+                false,
+            ) {
+                app.set_smtp_host(host.into());
+                app.set_smtp_port("465".into());
+                app.set_smtp_security("tls".into());
+            }
+            let incoming_host = app.get_incoming_host();
+            let incoming_port = app.get_incoming_port().parse().unwrap_or(incoming_port);
+            let smtp_host = app.get_smtp_host();
+            let smtp_port = app.get_smtp_port().parse().unwrap_or(smtp_port);
             let args = AddPasswordAccountArgs {
                 email: email.to_string(),
                 display_name: None,

@@ -713,7 +713,13 @@ async fn check_smtp(args: &AddPasswordAccountArgs, id: i64) -> Result<()> {
                 .unwrap_or_else(|| args.password.clone()),
         )
     };
-    smtp::test_connection(&password_account_config(args, id), &auth).await
+    match smtp::test_connection(&password_account_config(args, id), &auth).await {
+        Ok(()) => Ok(()),
+        Err(error) if transient_connect(&error) => {
+            smtp::test_connection(&password_account_config(args, id), &auth).await
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Signs in to the web services of the Exchange account `args` describe, a
@@ -804,7 +810,98 @@ fn explain_imap_sign_in(args: &AddPasswordAccountArgs, error: CoreError) -> Core
                 "iCloud needs an app-specific password from your Apple Account settings, not your Apple Account password, and your full iCloud email address as the username ({detail})"
             ))
         }
+        CoreError::Auth(detail) if german_provider_hint(&args.email).is_some() => {
+            CoreError::Auth(format!(
+                "{} ({detail})",
+                german_provider_hint(&args.email).unwrap_or_default()
+            ))
+        }
+        CoreError::Imap(detail) | CoreError::Network(detail)
+            if tls_problem(&detail) && german_tls_hint(&args.email).is_some() =>
+        {
+            CoreError::Imap(format!(
+                "{} ({detail})",
+                german_tls_hint(&args.email).unwrap_or_default()
+            ))
+        }
         error => error,
+    }
+}
+
+fn german_provider_hint(email: &str) -> Option<&'static str> {
+    let domain = email.rsplit_once('@')?.1.to_ascii_lowercase();
+    Some(match domain.as_str() {
+        "web.de" => {
+            "WEB.DE rejected the sign-in. Use the mailbox password, and allow POP3 and IMAP once in the WEB.DE mail settings"
+        }
+        "gmx.de" | "gmx.net" | "gmx.at" | "gmx.ch" | "gmx.eu" | "gmx.biz" | "gmx.org"
+        | "gmx.info" => {
+            "GMX rejected the sign-in. Use the mailbox password, and allow POP3 and IMAP once in the GMX mail settings"
+        }
+        "t-online.de" | "magenta.de" => {
+            "T-Online rejected the sign-in. Use the E-Mail password from the T-Online account, not the password for the website or webmail"
+        }
+        "online.de" | "onlinehome.de" => {
+            "1&1 rejected the sign-in. Use the mailbox password for this address"
+        }
+        _ => return None,
+    })
+}
+
+fn german_tls_hint(email: &str) -> Option<&'static str> {
+    let domain = email.rsplit_once('@')?.1.to_ascii_lowercase();
+    Some(match domain.as_str() {
+        "web.de" => "WEB.DE needs TLS. Incoming mail uses imap.web.de on port 993, and sending uses smtp.web.de on port 465",
+        "gmx.de" | "gmx.net" | "gmx.at" | "gmx.ch" => {
+            "GMX needs TLS. Incoming mail uses imap.gmx.net on port 993, and sending uses mail.gmx.net on port 465"
+        }
+        "t-online.de" | "magenta.de" => {
+            "T-Online needs TLS. Incoming mail uses secureimap.t-online.de on port 993, and sending uses securesmtp.t-online.de on port 465"
+        }
+        "online.de" | "onlinehome.de" => {
+            "1&1 needs TLS. Incoming mail uses imap.1und1.de on port 993, and sending uses smtp.1und1.de on port 465"
+        }
+        _ => return None,
+    })
+}
+
+fn tls_problem(detail: &str) -> bool {
+    let detail = detail.to_ascii_lowercase();
+    detail.contains("certificate")
+        || detail.contains("tls")
+        || detail.contains("ssl")
+        || detail.contains("starttls")
+}
+
+fn correct_known_servers(args: &mut AddPasswordAccountArgs) {
+    if let Some(host) =
+        crate::accounts::autoconfig::corrected_host(&args.email, &args.incoming_host, true)
+    {
+        args.incoming_host = host;
+        args.incoming_port = 993;
+        args.connection.incoming_security = crate::models::ConnectionSecurity::Tls;
+    }
+    if let Some(host) =
+        crate::accounts::autoconfig::corrected_host(&args.email, &args.smtp_host, false)
+    {
+        args.smtp_host = host;
+        args.smtp_port = 465;
+        args.connection.smtp_security = crate::models::ConnectionSecurity::Tls;
+    }
+}
+
+fn transient_connect(error: &CoreError) -> bool {
+    match error {
+        CoreError::Offline => true,
+        CoreError::Network(message) | CoreError::Imap(message) => {
+            let message = message.to_ascii_lowercase();
+            message.contains("timed out")
+                || message.contains("timeout")
+                || message.contains("connection")
+                || message.contains("unavailable")
+                || message.contains("reset")
+        }
+        _ => false,
     }
 }
 
@@ -1127,6 +1224,34 @@ mod apple_sign_in_guidance_tests {
             explain_imap_sign_in(&args("user@example.com", "imap.example.com"), other).to_string(),
             "auth failed: imap login: no response"
         );
+    }
+
+    #[test]
+    fn german_provider_rejections_name_the_password_they_need() {
+        let web = explain_imap_sign_in(
+            &args("ada@web.de", "imap.web.de"),
+            CoreError::Auth("imap login: no response".into()),
+        )
+        .to_string();
+        assert!(web.contains("allow POP3 and IMAP"), "{web}");
+        let gmx = explain_imap_sign_in(
+            &args("ada@gmx.de", "imap.gmx.net"),
+            CoreError::Auth("imap login: no response".into()),
+        )
+        .to_string();
+        assert!(gmx.contains("GMX rejected"), "{gmx}");
+        let telekom = explain_imap_sign_in(
+            &args("ada@t-online.de", "secureimap.t-online.de"),
+            CoreError::Auth("imap login: no response".into()),
+        )
+        .to_string();
+        assert!(telekom.contains("E-Mail password"), "{telekom}");
+        let tls = explain_imap_sign_in(
+            &args("ada@web.de", "imap.web.de"),
+            CoreError::Imap("STARTTLS failed".into()),
+        )
+        .to_string();
+        assert!(tls.contains("port 993"), "{tls}");
     }
 }
 
@@ -2935,7 +3060,8 @@ impl Core {
     /// Checks the servers of a new account, or of account `id` being edited.
     async fn check_imap_smtp(&self, args: &mut AddPasswordAccountArgs, id: i64) -> Result<()> {
         let owner = password_account_config(args, id).proxy_owner();
-        let mut session = with_username_fallback(
+        correct_known_servers(args);
+        let mut session = match with_username_fallback(
             args,
             owner,
             async |args: &AddPasswordAccountArgs, owner: net::proxy::Owner| {
@@ -2954,7 +3080,30 @@ impl Core {
             },
         )
         .await
-        .map_err(|error| explain_imap_sign_in(args, error))?;
+        {
+            Ok(session) => session,
+            Err(error) if transient_connect(&error) => with_username_fallback(
+                args,
+                owner,
+                async |args: &AddPasswordAccountArgs, owner: net::proxy::Owner| {
+                    let creds = imap::ImapCredentials::Password {
+                        user: args.username.clone(),
+                        password: args.password.clone(),
+                    };
+                    imap::connect_as(
+                        owner,
+                        &args.incoming_host,
+                        args.incoming_port,
+                        creds,
+                        &args.connection,
+                    )
+                    .await
+                },
+            )
+            .await
+            .map_err(|error| explain_imap_sign_in(args, error))?,
+            Err(error) => return Err(explain_imap_sign_in(args, error)),
+        };
         let mailbox_result = imap::select(&mut session, "INBOX").await.map(|_| ());
         imap::logout(session).await;
         mailbox_result?;
@@ -3122,6 +3271,7 @@ impl Core {
         if args.password.is_empty() {
             return Err(CoreError::Auth("email and password are required".into()));
         }
+        correct_known_servers(&mut args);
         // POP3 mail exists only on this device, so it can't move to or from
         // a protocol that keeps mail on the server.
         if let Some(existing) = &existing
