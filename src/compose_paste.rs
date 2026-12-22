@@ -914,10 +914,6 @@ impl Reader {
         let usual_family = families.usual().flatten();
         let usual_color = colors.usual().flatten().filter(|color| is_neutral(*color));
 
-        let base_size = TextSize::ALL
-            .iter()
-            .position(|size| *size == base.size)
-            .unwrap_or(1);
         let styles = self
             .pieces
             .into_iter()
@@ -964,7 +960,7 @@ impl Reader {
                         } else {
                             2
                         };
-                        let size = TextSize::ALL[base_size.saturating_add_signed(step).min(3)];
+                        let size = paste_size(base.size, step);
                         let family = match &look.family {
                             Some(family) if Some(family) != usual_family.as_ref() => family.clone(),
                             _ => base.family.clone(),
@@ -978,6 +974,7 @@ impl Reader {
                             size,
                             family,
                             align: look.align,
+                            indent: 0,
                             embed: None,
                         }
                     }
@@ -1130,11 +1127,29 @@ fn is_zero_length(value: &str) -> bool {
         .is_ok_and(|number| number == 0.0)
 }
 
+/// Pasted text keeps the named size steps, not the pixel sizes the toolbar also offers.
+fn paste_size(base: TextSize, step: isize) -> TextSize {
+    const STEPS: [TextSize; 4] = [
+        TextSize::Small,
+        TextSize::Normal,
+        TextSize::Large,
+        TextSize::Huge,
+    ];
+    let index = STEPS
+        .iter()
+        .position(|size| *size == base)
+        .unwrap_or(1)
+        .saturating_add_signed(step)
+        .min(STEPS.len() - 1);
+    STEPS[index]
+}
+
 fn parse_alignment(value: &str) -> Option<Alignment> {
     match value.trim().to_ascii_lowercase().as_str() {
-        "left" | "start" | "justify" => Some(Alignment::Left),
+        "left" | "start" => Some(Alignment::Left),
         "center" | "middle" => Some(Alignment::Center),
         "right" | "end" => Some(Alignment::Right),
+        "justify" => Some(Alignment::Justify),
         _ => None,
     }
 }

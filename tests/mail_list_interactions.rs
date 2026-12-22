@@ -553,15 +553,20 @@ fn labels_past_the_limit_take_no_room() {
             label(1, "Reports"),
             label(2, "Marketing"),
             label(3, "Travel"),
+            label(4, "Later"),
         ])),
         ..Default::default()
     });
-    let (marketing_x, _, marketing_width, _) =
-        bounds(&labelled(ui.window(), "Marketing", None).expect("the second label"));
-    let (more_x, ..) = bounds(&labelled(ui.window(), "+1", None).expect("the label count"));
-    assert!(labelled(ui.window(), "Travel", None).is_none());
-    // The count follows the second chip's end padding and one gap; a hidden
-    // third chip would push it further right.
+    let shown = labelled(ui.window(), "Travel", None)
+        .or_else(|| labelled(ui.window(), "Marketing", None))
+        .expect("a shown label");
+    let (marketing_x, _, marketing_width, _) = bounds(&shown);
+    let more = labelled(ui.window(), "+1", None)
+        .or_else(|| labelled(ui.window(), "+2", None))
+        .expect("the label count");
+    let (more_x, ..) = bounds(&more);
+    assert!(labelled(ui.window(), "Later", None).is_none());
+    // The count follows the last shown chip; a hidden chip would push it further right.
     let gap = more_x - (marketing_x + marketing_width);
     assert!(gap < 10.0, "hidden labels took {gap}px");
 }

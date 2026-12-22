@@ -737,6 +737,7 @@ fn copy_composer(from: &ComposerUi<'_>, to: &ComposerUi<'_>) {
     to.set_active_image_width(from.get_active_image_width());
     to.set_active_image_shown_width(from.get_active_image_shown_width());
     to.set_active_layout(from.get_active_layout());
+    to.set_active_table(from.get_active_table());
     to.set_quote(from.get_quote());
     to.set_quote_left_out(from.get_quote_left_out());
     to.set_quote_text(from.get_quote_text());
@@ -2376,7 +2377,21 @@ impl ComposeSession {
             {
                 match kind.strip_prefix("layout-html:") {
                     Some(html) => session.save_layout_html(&body, anchor, cursor, html),
-                    None => session.edit(|document| document.format(&kind, &body, anchor, cursor)),
+                    None => match kind.strip_prefix("table-cells:") {
+                        Some(cells) => session.edit(|document| {
+                            if body != document.text() {
+                                document.synchronize(&body, anchor, cursor);
+                            } else {
+                                document.update_selection(anchor, cursor);
+                            }
+                            document
+                                .replace_table_cells(cells)
+                                .unwrap_or_else(|| document.selection())
+                        }),
+                        None => {
+                            session.edit(|document| document.format(&kind, &body, anchor, cursor))
+                        }
+                    },
                 }
             }
         });
@@ -2384,6 +2399,13 @@ impl ComposeSession {
         ui.on_layout_html(move || {
             weak.upgrade()
                 .map(|session| session.layout_html_to_edit())
+                .unwrap_or_default()
+                .into()
+        });
+        let weak = self.reference();
+        ui.on_table_cells(move || {
+            weak.upgrade()
+                .map(|session| session.document.borrow().selected_table_text())
                 .unwrap_or_default()
                 .into()
         });

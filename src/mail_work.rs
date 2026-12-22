@@ -442,6 +442,7 @@ pub(super) fn register(
                 if let Some(id) = unseen
                     && state.pending_selection_opens
                     && state.list_order == ListOrder::OldestFirst
+                    && state.list_order.by_date()
                     && !opened_at_row
                 {
                     drop(state);

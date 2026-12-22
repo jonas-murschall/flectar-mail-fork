@@ -569,6 +569,7 @@ pub(super) fn apply_rich_compose_state(
         image.map_or(0, |image| image.shown_size().0.min(i32::MAX as u32) as i32),
     );
     ui.set_active_layout(document.selected_layout().is_some());
+    ui.set_active_table(!document.selected_table_text().is_empty());
 }
 
 /// A color the selection shares as the toolbar shows it: `#rrggbb`, `none` when it has none,

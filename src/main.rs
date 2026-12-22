@@ -1606,7 +1606,7 @@ impl InboxState {
     fn server_only_note(&self) -> u32 {
         let at_old_end = match self.list_order {
             ListOrder::OldestFirst => self.window_start.is_none(),
-            ListOrder::NewestFirst => self.next_cursor.is_none(),
+            _ => self.next_cursor.is_none(),
         };
         match self.server_only {
             Some((scope, count))
@@ -7422,9 +7422,24 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
         let Some(app) = app_weak.upgrade() else {
             return;
         };
-        let row = selected_row(&state_for_label.borrow()).cloned();
-        if let Err(error) = toggle_mail_label(&state_for_label, row.as_ref(), label_id, applied) {
-            app.set_render_status(UiMessage::detail("Could not update label: {}", error));
+        let rows = {
+            let state = state_for_label.borrow();
+            if state.checked_ids.is_empty() {
+                selected_row(&state).cloned().into_iter().collect::<Vec<_>>()
+            } else {
+                state
+                    .messages
+                    .iter()
+                    .filter(|message| state.checked_ids.contains(&message.id))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            }
+        };
+        for row in &rows {
+            if let Err(error) = toggle_mail_label(&state_for_label, Some(row), label_id, applied) {
+                app.set_render_status(UiMessage::detail("Could not update label: {}", error));
+                break;
+            }
         }
     });
 
@@ -8679,19 +8694,58 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
 
     // Turning a list around is like opening it again: it starts over at the
     // top, in the new order, and keeps that order from now on.
+    app.on_set_mail_sort({
+        let app_weak = app.as_weak();
+        let state_for_order = Rc::clone(&state);
+        let runtime_for_order = runtime.clone();
+        let mail_pagination_generation_for_order = Rc::clone(&mail_pagination_generation);
+        let mail_pagination_in_progress_for_order = Rc::clone(&mail_pagination_in_progress);
+        move |sort| {
+            let Some(order) = ListOrder::parse(&sort) else {
+                return;
+            };
+            apply_mail_sort(
+                &app_weak,
+                &state_for_order,
+                &runtime_for_order,
+                &mail_pagination_generation_for_order,
+                &mail_pagination_in_progress_for_order,
+                order,
+            );
+        }
+    });
+
     let app_weak = app.as_weak();
     let state_for_order = Rc::clone(&state);
     let runtime_for_order = runtime.clone();
     let mail_pagination_generation_for_order = Rc::clone(&mail_pagination_generation);
     let mail_pagination_in_progress_for_order = Rc::clone(&mail_pagination_in_progress);
     app.on_set_mail_oldest_first(move |oldest_first| {
-        let Some(app) = app_weak.upgrade() else {
-            return;
-        };
         let order = if oldest_first {
             ListOrder::OldestFirst
         } else {
             ListOrder::NewestFirst
+        };
+        apply_mail_sort(
+            &app_weak,
+            &state_for_order,
+            &runtime_for_order,
+            &mail_pagination_generation_for_order,
+            &mail_pagination_in_progress_for_order,
+            order,
+        );
+    });
+
+fn apply_mail_sort(
+    app_weak: &slint::Weak<AppWindow>,
+    state_for_order: &Rc<RefCell<InboxState>>,
+    runtime_for_order: &tokio::runtime::Handle,
+    mail_pagination_generation_for_order: &Rc<Cell<u64>>,
+    mail_pagination_in_progress_for_order: &Rc<Cell<bool>>,
+    order: ListOrder,
+) {
+        let Some(app) = app_weak.upgrade() else {
+            return;
         };
         let (core, scope) = {
             let state = state_for_order.borrow();
@@ -8736,7 +8790,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 });
             }
         });
-    });
+}
 
     let app_weak = app.as_weak();
     let state_for_scope = Rc::clone(&state);

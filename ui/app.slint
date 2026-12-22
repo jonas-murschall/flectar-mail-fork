@@ -1251,6 +1251,7 @@ export component AppWindow inherits Window {
     callback search_changed(string);
     callback set_search_filter(string);
     callback set_mail_oldest_first(bool);
+    callback set_mail_sort(string);
     callback select_scope(string);
     callback toggle_folder(int, bool);
     callback toggle_sidebar_section(string, bool);
@@ -1610,6 +1611,8 @@ export component AppWindow inherits Window {
     in property <string> search_filter: "All mail";
     // The mail list shows its oldest mail first.
     in property <bool> mail_oldest_first: false;
+    in property <string> mail_sort: "newest";
+    in property <string> mail_sort_label: "Newest first";
     // Tighter mail list rows, and how many lines of each message's text
     // they show (0 to 3).
     in-out property <bool> mail_compact_rows: false;
@@ -2545,6 +2548,8 @@ export component AppWindow inherits Window {
             search_query <=> root.search_query;
             search_filter: root.search_filter;
             mail_oldest_first: root.mail_oldest_first;
+            mail_sort: root.mail_sort;
+            mail_sort_label: root.mail_sort_label;
             mail_compact_rows: root.mail_compact_rows;
             mail_preview_lines: root.mail_preview_lines;
             sync_in_progress: root.sync_in_progress;
@@ -2590,6 +2595,7 @@ export component AppWindow inherits Window {
             search_changed(query) => { root.search_changed(query); }
             set_search_filter(filter) => { root.set_search_filter(filter); }
             set_mail_oldest_first(oldest) => { root.set_mail_oldest_first(oldest); }
+            set_mail_sort(sort) => { root.set_mail_sort(sort); }
             select_scope(scope) => { root.select_scope(scope); }
             toggle_sidebar_section(key, open) => { root.toggle_sidebar_section(key, open); }
             toggle_folder(id, expanded) => { root.toggle_folder(id, expanded); }

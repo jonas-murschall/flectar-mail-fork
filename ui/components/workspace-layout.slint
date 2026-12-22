@@ -332,6 +332,8 @@ export component WorkspaceSearchToolbar inherits Rectangle {
     in property <bool> show-sort: false;
     in property <bool> sort-enabled: true;
     in property <bool> oldest-first: false;
+    in property <string> mail-sort: "newest";
+    callback sort-chosen(string);
     // Save search… at the end of the menu, for fields whose searches can be
     // kept in the sidebar.
     in property <bool> show-save-search: false;
@@ -476,7 +478,7 @@ export component WorkspaceSearchToolbar inherits Rectangle {
                         hidden: !root.show-sort,
                         disabled: !root.sort-enabled,
                         checkable: true,
-                        checked: !root.oldest-first,
+                        checked: root.mail-sort == "newest",
                     },
                     {
                         id: "oldest",
@@ -485,8 +487,16 @@ export component WorkspaceSearchToolbar inherits Rectangle {
                         hidden: !root.show-sort,
                         disabled: !root.sort-enabled,
                         checkable: true,
-                        checked: root.oldest-first,
+                        checked: root.mail-sort == "oldest",
                     },
+                    { id: "sender-asc", title: @tr("Sender, A to Z"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "sender-asc" },
+                    { id: "sender-desc", title: @tr("Sender, Z to A"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "sender-desc" },
+                    { id: "subject-asc", title: @tr("Subject, A to Z"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "subject-asc" },
+                    { id: "subject-desc", title: @tr("Subject, Z to A"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "subject-desc" },
+                    { id: "size-desc", title: @tr("Largest first"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "size-desc" },
+                    { id: "size-asc", title: @tr("Smallest first"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "size-asc" },
+                    { id: "unread", title: @tr("Unread first"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "unread" },
+                    { id: "read", title: @tr("Read first"), group: 1, hidden: !root.show-sort, disabled: !root.sort-enabled, checkable: true, checked: root.mail-sort == "read" },
                     { id: "save-search", title: @tr("Save search…"), group: 2, hidden: !root.show-save-search, disabled: root.text == "" },
                     { id: "search-tips", title: @tr("Search tips"), group: 3, hidden: !root.show-search-tips },
                     { id: "refresh", title: root.refresh-tooltip, group: 4, hidden: root.show-refresh, disabled: !root.refresh-enabled },
@@ -494,10 +504,9 @@ export component WorkspaceSearchToolbar inherits Rectangle {
                 activated(id, index) => {
                     if index >= 0 {
                         root.filter-selected(id);
-                    } else if id == "newest" {
-                        root.sort-selected(false);
-                    } else if id == "oldest" {
-                        root.sort-selected(true);
+                    } else if id == "newest" || id == "oldest" || id == "sender-asc" || id == "sender-desc" || id == "subject-asc" || id == "subject-desc" || id == "size-desc" || id == "size-asc" || id == "unread" || id == "read" {
+                        root.sort-chosen(id);
+                        root.sort-selected(id == "oldest");
                     } else if id == "save-search" {
                         root.save-search();
                     } else if id == "search-tips" {

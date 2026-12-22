@@ -113,10 +113,15 @@ list it leaves the app, as Android apps do. A mouse's back button does the
 same on a desktop and closes the open message, and its forward button opens
 that message again.
 
-Lists start with the newest mail. To read a mailbox from its oldest mail
-instead, choose **Oldest first** from the filter button next to the search
-field. Each mailbox, folder and label keeps the order you chose for it, and
-search results stay newest first. A notification about new mail opens such a
+Lists start with the newest mail. From the filter button next to the search
+field you can also sort by oldest first, sender, subject, size, or unread.
+The list shows the sort you chose, and each mailbox, folder and label keeps
+that sort. Search results stay newest first. Date sections show only when the
+list is sorted by date.
+
+A message can have several labels. The label menu stays open while you set
+them, and **Labels…** in the menu of checked messages labels all of them. The
+list shows the colored labels, and **+N** names the rest. A notification about new mail opens such a
 list at that message when it is far down, with **Show earlier mail** above it.
 
 <picture>
@@ -972,17 +977,22 @@ The composer's toolbar sets the font, size and color of text, a highlight
 behind it, and how each paragraph lines up, next to bold, italic, underline,
 strikethrough, lists, quotes, inline code and links. The font is **Default**,
 which names none so that each reader sees their own, as with plain text, or
-serif or fixed width. On a desktop it can also be any font installed there,
-which **Installed fonts…** finds by its name. A message names an installed font
-together with a sans-serif, serif or monospace family, so readers who don't
-have it see a similar font of their own. Sizes are small, normal, large or
-huge. Text color and highlight each offer 64 colors, and **Automatic** or **No
-highlight** takes a color off. New messages, replies and forwards start in the
-font and size set in Settings → General → Composing. **Remove formatting**
-returns the selection to that style and keeps its links and alignment. From
-the keyboard, Ctrl+Shift+L, Ctrl+Shift+E and Ctrl+Shift+R align paragraphs
-left, center and right, and Ctrl+\\ removes formatting (Command instead of
-Ctrl on a Mac).
+serif or fixed width, or Arial, Verdana, Georgia, Times New Roman, Courier New
+or Tahoma. On a desktop it can also be any font installed there, which
+**Installed fonts…** finds by its name. A message names a chosen font together
+with a sans-serif, serif or monospace family, so readers who don't have it see
+a similar font of their own. Sizes are small, normal, large or huge, and 10,
+12, 14, 18 or 24. Text color and highlight each offer 64 colors, a color typed
+as `#336699`, and **Automatic** or **No highlight** takes a color off. New
+messages, replies and forwards start in the font and size set in Settings →
+General → Composing. **Remove formatting** returns the selection to that style
+and keeps its links, alignment and indent. From the keyboard, Ctrl+Shift+L,
+Ctrl+Shift+E, Ctrl+Shift+R and Ctrl+Shift+J align paragraphs left, center,
+right and justified, Tab and Shift+Tab indent and outdent, and Ctrl+\\ removes
+formatting (Command instead of Ctrl on a Mac). **Insert table** puts in a
+simple bordered table, and **Edit cells** on a selected table changes its text.
+The switch at the end of the toolbar says **HTML** or **Plain text**. Plain
+text removes formatting, and undo restores it.
 
 Text pasted from web pages, documents and other messages keeps the formatting
 the composer has: bold and the other marks, links, lists, quotes, headings,

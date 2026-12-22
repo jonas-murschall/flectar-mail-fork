@@ -70,7 +70,7 @@ impl ComposeSession {
                 *self.plain_edit.borrow_mut() = Some(made);
                 if let Some(host) = self.host() {
                     host.ui().set_notice(
-                        UiMessage::plain("Formatting and pictures removed. Undo restores them."),
+                        UiMessage::plain("Plain text removes formatting and pictures. Undo restores them."),
                         false,
                     );
                 }

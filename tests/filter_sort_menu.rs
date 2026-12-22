@@ -19,7 +19,7 @@ slint::slint! {
     export component SortHarness inherits Window {
         width: 420px;
         height: 420px;
-        in property <bool> oldest;
+        in-out property <bool> oldest;
         in property <bool> searching;
         in-out property <string> sorted;
         WorkspaceSearchToolbar {
@@ -33,9 +33,14 @@ slint::slint! {
             show-sort: true;
             sort-enabled: !root.searching;
             oldest-first: root.oldest;
+            mail-sort: root.oldest ? "oldest" : "newest";
             filter-tooltip: "Filter and sort mail";
             sort-selected(oldest) => {
                 root.sorted = oldest ? "oldest" : "newest";
+            }
+            sort-chosen(sort) => {
+                root.sorted = sort;
+                root.oldest = sort == "oldest";
             }
         }
     }
@@ -109,7 +114,7 @@ fn open_menu(window: &slint::Window) {
 
 /// The items the menu shows checked, as screen readers hear them.
 fn checked(window: &slint::Window) -> Vec<&'static str> {
-    ["All mail", "Unread", "Newest first", "Oldest first"]
+    ["All mail", "Unread", "Newest first", "Oldest first", "Sender, A to Z", "Sender, Z to A", "Subject, A to Z", "Subject, Z to A", "Largest first", "Smallest first", "Unread first", "Read first"]
         .into_iter()
         .filter(|label| {
             let item = find(window, label).expect("the menu lists every item");

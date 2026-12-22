@@ -395,17 +395,63 @@ impl ListOrder {
     /// The SQL direction of this order's timeline.
     const fn direction(self) -> &'static str {
         match self {
-            Self::NewestFirst => "DESC",
-            Self::OldestFirst => "ASC",
+            Self::NewestFirst
+            | Self::SenderDesc
+            | Self::SubjectDesc
+            | Self::SizeDesc
+            | Self::ReadFirst => "DESC",
+            Self::OldestFirst
+            | Self::SenderAsc
+            | Self::SubjectAsc
+            | Self::SizeAsc
+            | Self::UnreadFirst => "ASC",
         }
     }
 
     /// The comparison that keeps rows past a keyset cursor in this order.
     const fn past(self) -> &'static str {
         match self {
-            Self::NewestFirst => "<",
-            Self::OldestFirst => ">",
+            Self::NewestFirst
+            | Self::SenderDesc
+            | Self::SubjectDesc
+            | Self::SizeDesc
+            | Self::ReadFirst => "<",
+            Self::OldestFirst
+            | Self::SenderAsc
+            | Self::SubjectAsc
+            | Self::SizeAsc
+            | Self::UnreadFirst => ">",
         }
+    }
+}
+
+/// The value a conversation is sorted by, besides its id.
+fn thread_sort_expr(order: ListOrder) -> &'static str {
+    match order {
+        ListOrder::NewestFirst | ListOrder::OldestFirst => "t.last_message_at",
+        ListOrder::SenderAsc | ListOrder::SenderDesc => {
+            "lower(COALESCE((SELECT COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') FROM messages m WHERE m.thread_id = t.id ORDER BY m.date DESC, m.id DESC LIMIT 1), ''))"
+        }
+        ListOrder::SubjectAsc | ListOrder::SubjectDesc => "lower(COALESCE(t.subject_norm, ''))",
+        ListOrder::SizeAsc | ListOrder::SizeDesc => {
+            "COALESCE((SELECT m.size FROM messages m WHERE m.thread_id = t.id ORDER BY m.date DESC, m.id DESC LIMIT 1), 0)"
+        }
+        ListOrder::UnreadFirst | ListOrder::ReadFirst => {
+            "CASE WHEN t.unread_count > 0 THEN 0 ELSE 1 END"
+        }
+    }
+}
+
+/// The value a message is sorted by, besides its id.
+fn message_sort_expr(order: ListOrder) -> &'static str {
+    match order {
+        ListOrder::NewestFirst | ListOrder::OldestFirst => "m.date",
+        ListOrder::SenderAsc | ListOrder::SenderDesc => {
+            "lower(COALESCE(NULLIF(m.from_name, ''), m.from_addr, ''))"
+        }
+        ListOrder::SubjectAsc | ListOrder::SubjectDesc => "lower(COALESCE(m.subject, ''))",
+        ListOrder::SizeAsc | ListOrder::SizeDesc => "COALESCE(m.size, 0)",
+        ListOrder::UnreadFirst | ListOrder::ReadFirst => "CASE WHEN m.is_read = 0 THEN 0 ELSE 1 END",
     }
 }
 
@@ -665,14 +711,22 @@ fn build_filter(
         && !messages
         && let Some(cur) = args.cursor
     {
-        bind.push(Box::new(cur.last_message_at));
-        let timestamp_parameter = bind.len();
+        let sort = thread_sort_expr(args.order);
         bind.push(Box::new(cur.thread_id));
         let id_parameter = bind.len();
-        where_clauses.push(format!(
-            "(t.last_message_at, t.id) {} (?{timestamp_parameter}, ?{id_parameter})",
-            args.order.past()
-        ));
+        if args.order.by_date() {
+            bind.push(Box::new(cur.last_message_at));
+            let timestamp_parameter = bind.len();
+            where_clauses.push(format!(
+                "(t.last_message_at, t.id) {} (?{timestamp_parameter}, ?{id_parameter})",
+                args.order.past()
+            ));
+        } else {
+            where_clauses.push(format!(
+                "({sort}, t.id) {} ((SELECT {sort} FROM threads t WHERE t.id = ?{id_parameter}), ?{id_parameter})",
+                args.order.past()
+            ));
+        }
     }
 
     let where_sql = if where_clauses.is_empty() {
@@ -746,15 +800,21 @@ fn merged_page_sql(
     limit: i64,
 ) -> String {
     let direction = order.direction();
+    let sort = if row == "t" {
+        thread_sort_expr(order)
+    } else {
+        message_sort_expr(order)
+    };
     let parts = parts
         .iter()
-        .map(|where_sql| format!("SELECT {row}.id, {time} {tables} {where_sql}"))
+        .map(|where_sql| format!("SELECT {row}.id, {sort} AS sort_key {tables} {where_sql}"))
         .collect::<Vec<_>>()
         .join(" UNION ALL ");
+    let _ = time;
     format!(
         "{select} WHERE {row}.id IN (
              SELECT id FROM ({parts} ORDER BY 2 {direction}, 1 {direction} LIMIT {}))
-         ORDER BY +{time} {direction}, +{row}.id {direction}",
+         ORDER BY {sort} {direction}, +{row}.id {direction}",
         limit + 1
     )
 }
@@ -785,10 +845,11 @@ fn list_sql(args: &ListArgs) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
     }
     let (where_sql, bind) = build_filter(args, MailGrouping::Conversations, Reading::Page);
     let direction = args.order.direction();
+    let sort = thread_sort_expr(args.order);
     (
         format!(
             "{SUMMARY_SELECT} {where_sql}
-             ORDER BY t.last_message_at {direction}, t.id {direction} LIMIT {}",
+             ORDER BY {sort} {direction}, t.id {direction} LIMIT {}",
             args.limit + 1
         ),
         bind,
@@ -973,14 +1034,22 @@ fn list_messages_sql(
         let Some(cursor) = cursor else {
             return where_sql;
         };
-        bind.push(Box::new(cursor.date));
-        let date_parameter = bind.len();
+        let sort = message_sort_expr(args.order);
         bind.push(Box::new(cursor.message_id));
         let id_parameter = bind.len();
-        let clause = format!(
-            "(m.date, m.id) {} (?{date_parameter}, ?{id_parameter})",
-            args.order.past()
-        );
+        let clause = if args.order.by_date() {
+            bind.push(Box::new(cursor.date));
+            let date_parameter = bind.len();
+            format!(
+                "(m.date, m.id) {} (?{date_parameter}, ?{id_parameter})",
+                args.order.past()
+            )
+        } else {
+            format!(
+                "({sort}, m.id) {} ((SELECT {sort} FROM messages m WHERE m.id = ?{id_parameter}), ?{id_parameter})",
+                args.order.past()
+            )
+        };
         if where_sql.is_empty() {
             format!("WHERE {clause}")
         } else {
@@ -1012,7 +1081,8 @@ fn list_messages_sql(
     (
         format!(
             "{MESSAGE_SUMMARY_SELECT} {where_sql}
-             ORDER BY m.date {direction}, m.id {direction} LIMIT {}",
+             ORDER BY {} {direction}, m.id {direction} LIMIT {}",
+            message_sort_expr(args.order),
             args.limit + 1
         ),
         bind,
@@ -1692,6 +1762,7 @@ mod tests {
                             mail.iter().rev().copied().filter(holds).collect()
                         }
                         ListOrder::OldestFirst => mail.iter().copied().filter(holds).collect(),
+                        _ => mail.iter().rev().copied().filter(holds).collect(),
                     };
                     let args = |cursor| ListArgs {
                         account_id,

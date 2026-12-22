@@ -1012,6 +1012,14 @@ export component MailReadingPane inherits FocusScope {
     out property <length> email-scroll-document-height: root.message-document-height
         + root.message-actions-height;
     animate selected-header-y { duration: 240ms; easing: spring(0); enabled: MotionSettings.movement; }
+    changed open-labels-request => {
+        if (root.open-labels-request) {
+            root.label-search-query = "";
+            root.search-mail-labels("");
+            label-popup.show();
+            root.open-labels-request = false;
+        }
+    }
     in property <color> accent;
     in property <color> accent-soft;
     in property <color> border;
@@ -1025,6 +1033,7 @@ export component MailReadingPane inherits FocusScope {
     in property <color> surface-raised;
     in property <color> title-color;
     callback message_action(string);
+    in-out property <bool> open-labels-request: false;
     callback toggle-mail-label(int, bool);
     callback save-mail-label(int, string, color, bool);
     callback search-mail-labels(string);
@@ -1688,7 +1697,7 @@ export component MailReadingPane inherits FocusScope {
                                     icon-color: root.selected-label-count > 0 ? (ReaderMetrics.accent-marks ? AppTheme.accent : MailIconPalette.folders) : root.secondary-text;
                                     idle-background: root.control-bg;
                                     hover-background: root.muted-control-bg;
-                                    tooltip-text: @tr("Manage labels");
+                                    tooltip-text: @tr("Labels");
                                     accessible-id: "message-label-button";
                                     clicked => {
                                         root.label-search-query = "";
@@ -1810,11 +1819,9 @@ export component MailReadingPane inherits FocusScope {
                                                             accessible-item-index: index;
                                                             accessible-action-default => {
                                                                 root.toggle-mail-label(label.id, !label.applied);
-                                                                label-popup.close();
                                                             }
                                                             clicked => {
                                                                 root.toggle-mail-label(label.id, !label.applied);
-                                                                label-popup.close();
                                                             }
                                                             mouse-cursor: pointer;
                                                         }

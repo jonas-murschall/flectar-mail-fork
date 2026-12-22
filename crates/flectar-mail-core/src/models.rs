@@ -2581,6 +2581,14 @@ pub enum ListOrder {
     #[default]
     NewestFirst,
     OldestFirst,
+    SenderAsc,
+    SenderDesc,
+    SubjectAsc,
+    SubjectDesc,
+    SizeAsc,
+    SizeDesc,
+    UnreadFirst,
+    ReadFirst,
 }
 
 impl ListOrder {
@@ -2590,6 +2598,70 @@ impl ListOrder {
         match self {
             Self::NewestFirst => Self::OldestFirst,
             Self::OldestFirst => Self::NewestFirst,
+            Self::SenderAsc => Self::SenderDesc,
+            Self::SenderDesc => Self::SenderAsc,
+            Self::SubjectAsc => Self::SubjectDesc,
+            Self::SubjectDesc => Self::SubjectAsc,
+            Self::SizeAsc => Self::SizeDesc,
+            Self::SizeDesc => Self::SizeAsc,
+            Self::UnreadFirst => Self::ReadFirst,
+            Self::ReadFirst => Self::UnreadFirst,
+        }
+    }
+
+    /// Whether the list is ordered by date, the only order date sections follow.
+    #[must_use]
+    pub const fn by_date(self) -> bool {
+        matches!(self, Self::NewestFirst | Self::OldestFirst)
+    }
+
+    /// The name saved for this order.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NewestFirst => "newest",
+            Self::OldestFirst => "oldest",
+            Self::SenderAsc => "sender-asc",
+            Self::SenderDesc => "sender-desc",
+            Self::SubjectAsc => "subject-asc",
+            Self::SubjectDesc => "subject-desc",
+            Self::SizeAsc => "size-asc",
+            Self::SizeDesc => "size-desc",
+            Self::UnreadFirst => "unread",
+            Self::ReadFirst => "read",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "newest" => Self::NewestFirst,
+            "oldest" => Self::OldestFirst,
+            "sender-asc" => Self::SenderAsc,
+            "sender-desc" => Self::SenderDesc,
+            "subject-asc" => Self::SubjectAsc,
+            "subject-desc" => Self::SubjectDesc,
+            "size-asc" => Self::SizeAsc,
+            "size-desc" => Self::SizeDesc,
+            "unread" => Self::UnreadFirst,
+            "read" => Self::ReadFirst,
+            _ => return None,
+        })
+    }
+
+    /// What the list shows for this order.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::NewestFirst => "Newest first",
+            Self::OldestFirst => "Oldest first",
+            Self::SenderAsc => "Sender, A to Z",
+            Self::SenderDesc => "Sender, Z to A",
+            Self::SubjectAsc => "Subject, A to Z",
+            Self::SubjectDesc => "Subject, Z to A",
+            Self::SizeDesc => "Largest first",
+            Self::SizeAsc => "Smallest first",
+            Self::UnreadFirst => "Unread first",
+            Self::ReadFirst => "Read first",
         }
     }
 }

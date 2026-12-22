@@ -6295,6 +6295,11 @@ impl Core {
             .await
     }
 
+    /// The sort each mail list keeps, for lists that are not newest first.
+    pub async fn list_sorts(&self) -> Result<Vec<(String, ListOrder)>> {
+        self.db.read(|conn| repo::list_orders::saved(conn)).await
+    }
+
     /// Show the mail list with the app's `key` in `order` from now on.
     /// `owner` is what the list belongs to; the saved order goes with it.
     pub async fn set_list_order(

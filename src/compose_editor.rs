@@ -785,6 +785,7 @@ impl CosmicComposeEditor {
                 Alignment::Left => None,
                 Alignment::Center => Some(Align::Center),
                 Alignment::Right => Some(Align::Right),
+                Alignment::Justify => Some(Align::Justified),
             }
         };
         let lines = rich_lines(&spans, &default_attrs, align_at);

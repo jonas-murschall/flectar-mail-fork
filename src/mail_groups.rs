@@ -99,7 +99,7 @@ pub(super) fn project_mail_list<M: std::borrow::Borrow<MailMessage>>(
     first_weekday: Weekday,
 ) -> Vec<MailListEntry> {
     debug_assert_eq!(messages.len(), rows.len());
-    if !group_by_date {
+    if !group_by_date || !order.by_date() {
         return rows
             .iter()
             .enumerate()
@@ -125,8 +125,8 @@ pub(super) fn project_mail_list<M: std::borrow::Borrow<MailMessage>>(
         if let Some(&index) = group_indices.get(&group.key) {
             let (_, first, group_rows) = &mut ordered[index];
             *first = match order {
-                ListOrder::NewestFirst => (*first).max(message.date_ms),
                 ListOrder::OldestFirst => (*first).min(message.date_ms),
+                _ => (*first).max(message.date_ms),
             };
             group_rows.push(row);
         } else {
@@ -135,8 +135,8 @@ pub(super) fn project_mail_list<M: std::borrow::Borrow<MailMessage>>(
         }
     }
     match order {
-        ListOrder::NewestFirst => ordered.sort_by_key(|(_, first, _)| std::cmp::Reverse(*first)),
         ListOrder::OldestFirst => ordered.sort_by_key(|(_, first, _)| *first),
+        _ => ordered.sort_by_key(|(_, first, _)| std::cmp::Reverse(*first)),
     }
 
     let mut entries = Vec::with_capacity(rows.len() + ordered.len());

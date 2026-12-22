@@ -38,6 +38,8 @@ export global ReaderUi {
     in-out property <bool> text_mode: false;
     in-out property <bool> source_mode: false;
     in-out property <bool> rendering_info_open: false;
+    // The list asked to label the checked messages, so the reader opens its label menu.
+    in-out property <bool> open_labels: false;
     in-out property <float> email-content-aspect: 900 / 520;
     in-out property <length> email-scroll-y: 0px;
     // The email's viewport, which the window showing the reader passes on
@@ -69,6 +71,7 @@ export global ReaderWindows {
 // what is done to the message, which differs between the main window and a
 // window of its own.
 export component BoundReadingPane inherits MailReadingPane {
+    open-labels-request <=> ReaderUi.open_labels;
     email_tiles: ReaderUi.email_tiles;
     email_links: ReaderUi.email_links;
     thread-messages: ReaderUi.thread_messages;

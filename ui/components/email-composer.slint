@@ -5,7 +5,7 @@ import { ScrollView } from "std-widgets.slint";
 import { AccountRow, ComposeAttachment, ComposeLink, ComposeContact, ComposeEditorTile, EmailTemplateRow } from "../models.slint";
 import { ComposerContactMenu } from "composer-contact-menu.slint";
 import { ComposerFromRow, ComposerHeader, ComposerRecipients, ComposerSubject } from "composer-fields.slint";
-import { ComposerAttachments, ComposerFooter, ComposerNotice, ComposerPhotos, ComposerToolbar, DiscardConfirmation, ImageAltEditor, ImageBar, ImageResizeFrame, LayoutBar, LayoutHtmlEditor, LinkEditor, TranslateEditor } from "composer-actions.slint";
+import { ComposerAttachments, ComposerFooter, ComposerNotice, ComposerPhotos, ComposerToolbar, DiscardConfirmation, ImageAltEditor, ImageBar, ImageResizeFrame, LayoutBar, LayoutHtmlEditor, LinkEditor, TableCellEditor, TranslateEditor } from "composer-actions.slint";
 import { EmailTemplates } from "email-templates.slint";
 import { TypeScale } from "../typography.slint";
 import { ConfirmationDialog } from "confirmation-dialog.slint";
@@ -94,6 +94,7 @@ export component EmailComposer inherits Rectangle {
     in property <int> active-image-shown-width: 0;
     // Whether the selection is one layout block, kept in the layout it was pasted with.
     in property <bool> active-layout: false;
+    in property <bool> active-table: false;
     in property <bool> can-pop-out: false;
     // In the main window on the desktop: minimize and maximize.
     in property <bool> can-resize: false;
@@ -171,6 +172,7 @@ export component EmailComposer inherits Rectangle {
     callback paste-requested(string, int, int) -> bool;
     // The selected layout block's HTML, to edit by hand.
     callback layout-html-requested() -> string;
+    callback table-cells-requested() -> string;
     callback copy-requested(bool, string, int, int) -> bool;
     callback link-requested(string, string, int, int);
     // Translating the message (#240): a service is set up, the languages to
@@ -228,6 +230,10 @@ export component EmailComposer inherits Rectangle {
     private property <int> link-selection-end: 0;
     private property <bool> image-alt-open: false;
     private property <bool> layout-html-open: false;
+    private property <bool> table-cells-open: false;
+    private property <string> table-cells;
+    private property <int> table-selection-start: 0;
+    private property <int> table-selection-end: 0;
     private property <string> layout-html: "";
     private property <int> layout-selection-start: 0;
     private property <int> layout-selection-end: 0;
@@ -827,6 +833,14 @@ export component EmailComposer inherits Rectangle {
                             root.apply-format("align:right");
                             return accept;
                         }
+                        if ((event.modifiers.control || event.modifiers.meta) && event.modifiers.shift && event.text.to-lowercase() == "j") {
+                            root.apply-format("align:justify");
+                            return accept;
+                        }
+                        if (event.text == Key.Tab && !root.plain-text) {
+                            root.apply-format(event.modifiers.shift ? "outdent" : "indent");
+                            return accept;
+                        }
                         if ((event.modifiers.control || event.modifiers.meta) && event.text == "\\") {
                             root.apply-format("clear");
                             return accept;
@@ -1263,8 +1277,15 @@ export component EmailComposer inherits Rectangle {
                     raised-color: root.raised-color;
                     secondary-color: root.secondary-color;
                     subtle-border-color: root.subtle-border-color;
+                    table: root.active-table;
                     apply-format(kind) => { root.apply-format(kind); }
                     edit-html => { root.edit-layout-html(); }
+                    edit-cells => {
+                        root.table-cells = root.table-cells-requested();
+                        root.table-selection-start = root.selection-start;
+                        root.table-selection-end = root.selection-end;
+                        root.table-cells-open = root.table-cells != "";
+                    }
                 }
             }
         }
@@ -1466,6 +1487,33 @@ export component EmailComposer inherits Rectangle {
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
+        }
+    }
+
+    table-cell-editor := TableCellEditor {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        open: root.table-cells-open;
+        cells <=> root.table-cells;
+        background-color: root.background-color;
+        body-color: root.body-color;
+        frame-border-color: root.frame-border-color;
+        muted-color: root.muted-color;
+        title-color: root.title-color;
+        cancel => {
+            root.table-cells-open = false;
+            root.table-cells = "";
+            body-input.set-selection-offsets(root.table-selection-start, root.table-selection-end);
+            body-input.focus();
+        }
+        apply(cells) => {
+            root.table-cells-open = false;
+            root.format-requested("table-cells:" + cells, root.body, root.table-selection-start, root.table-selection-end);
+            root.table-cells = "";
+            body-input.set-selection-offsets(root.selection-start, root.selection-end);
+            body-input.focus();
         }
     }
 

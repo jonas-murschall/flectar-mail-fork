@@ -52,6 +52,8 @@ export component MailView inherits FocusScope {
     in-out property <string> search_query: "";
     in property <string> search_filter: "All mail";
     in property <bool> mail_oldest_first: false;
+    in property <string> mail_sort: "newest";
+    in property <string> mail_sort_label: "Newest first";
     in property <bool> mail_compact_rows: false;
     in property <int> mail_preview_lines: 1;
     in property <bool> sync_in_progress: false;
@@ -152,6 +154,7 @@ export component MailView inherits FocusScope {
     callback search_changed(string);
     callback set_search_filter(string);
     callback set_mail_oldest_first(bool);
+    callback set_mail_sort(string);
     callback select_scope(string);
     callback toggle_folder(int, bool);
     callback toggle_sidebar_section(string, bool);
@@ -424,6 +427,8 @@ export component MailView inherits FocusScope {
                 search_query <=> root.search_query;
                 search_filter: root.search_filter;
                 oldest_first: root.mail_oldest_first;
+                mail_sort: root.mail_sort;
+                mail_sort_label: root.mail_sort_label;
                 compact-rows: root.mail_compact_rows;
                 preview-lines: root.mail_preview_lines;
                 sync_in_progress: root.sync_in_progress;
@@ -454,6 +459,7 @@ export component MailView inherits FocusScope {
                 search_changed(query) => { root.search_changed(query); }
                 set_search_filter(filter) => { root.set_search_filter(filter); }
                 set_oldest_first(oldest) => { root.set_mail_oldest_first(oldest); }
+                set_mail_sort(sort) => { root.set_mail_sort(sort); }
                 load_more => { root.load_more(); }
                 load_earlier => { root.load_earlier_mail(); }
                 sync_mail => { root.sync_mail(); }
@@ -635,6 +641,8 @@ export component MailView inherits FocusScope {
                 search_query <=> root.search_query;
                 search_filter: root.search_filter;
                 oldest_first: root.mail_oldest_first;
+                mail_sort: root.mail_sort;
+                mail_sort_label: root.mail_sort_label;
                 compact-rows: root.mail_compact_rows;
                 preview-lines: root.mail_preview_lines;
                 sync_in_progress: root.sync_in_progress;
@@ -674,6 +682,7 @@ export component MailView inherits FocusScope {
                 search_changed(query) => { root.search_changed(query); }
                 set_search_filter(filter) => { root.set_search_filter(filter); }
                 set_oldest_first(oldest) => { root.set_mail_oldest_first(oldest); }
+                set_mail_sort(sort) => { root.set_mail_sort(sort); }
                 load_more => { root.load_more(); }
                 load_earlier => { root.load_earlier_mail(); }
                 sync_mail => { root.sync_mail(); }

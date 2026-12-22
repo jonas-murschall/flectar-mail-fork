@@ -487,6 +487,8 @@ export component MailListPane inherits FocusScope {
     in property <string> search_filter: "All mail";
     // The list shows its oldest mail first.
     in property <bool> oldest_first: false;
+    in property <string> mail_sort: "newest";
+    in property <string> mail_sort_label: "Newest first";
     in property <bool> sync_in_progress: false;
     // An account's checks fail, as its sidebar heading shows.
     in property <bool> account-problem: false;
@@ -529,6 +531,7 @@ export component MailListPane inherits FocusScope {
     callback search_changed(string);
     callback set_search_filter(string);
     callback set_oldest_first(bool);
+    callback set_mail_sort(string);
     callback load_more();
     callback load_earlier();
     callback sync_mail();
@@ -1019,7 +1022,8 @@ export component MailListPane inherits FocusScope {
                             title: root.scope_title;
                             detail: root.search_filter == "Unread" ? @tr("Unread")
                                 : root.search_filter == "Starred" ? @tr("Starred")
-                                : root.search_filter == "Has attachments" ? @tr("Has attachments") : "";
+                                : root.search_filter == "Has attachments" ? @tr("Has attachments")
+                                : root.search_query == "" && root.mail_sort != "newest" ? root.mail_sort_label : "";
                             leading-icon: root.mail_sidebar_collapsed
                                 ? Icons.sidebar-expand
                                 : Icons.sidebar-collapse;
@@ -1067,8 +1071,9 @@ export component MailListPane inherits FocusScope {
                                 show-sort: true;
                                 sort-enabled: root.search_query == "";
                                 oldest-first: root.oldest_first;
-                                filter-active: root.search_filter != "All mail" || root.oldest_first;
-                                filter-tooltip: @tr("Filter and sort mail");
+                                mail-sort: root.mail_sort;
+                                filter-active: root.search_filter != "All mail" || root.mail_sort != "newest";
+                                filter-tooltip: root.search_query == "" ? @tr("Filter and sort mail") + " · " + root.mail_sort_label : @tr("Filter and sort mail");
                                 filter-accessible-id: "mail-filter-button";
                                 clear-accessible-id: "mail-clear-search-button";
                                 show-save-search: true;
@@ -1086,6 +1091,11 @@ export component MailListPane inherits FocusScope {
                                 }
                                 edited(text) => { root.search_changed(text); }
                                 filter-selected(value) => { root.set_search_filter(value); }
+                                sort-chosen(sort) => {
+                                    if sort != root.mail_sort {
+                                        root.set_mail_sort(sort);
+                                    }
+                                }
                                 sort-selected(oldest-first) => {
                                     if oldest-first != root.oldest_first {
                                         root.set_oldest_first(oldest-first);
@@ -1224,6 +1234,7 @@ export component MailListPane inherits FocusScope {
                                         { id: "mark_unread", title: @tr("Mark as unread"), shortcut: Shortcuts.menu-text(Shortcuts.mark-unread), group: 1 },
                                         { id: "star", title: @tr("Star message"), group: 1 },
                                         { id: "unstar", title: @tr("Remove star"), group: 1 },
+                                        { id: "labels", title: @tr("Labels…"), group: 1 },
                                     ];
                                     activated(id, index) => {
                                         if id == "open-tabs" {
@@ -1235,6 +1246,8 @@ export component MailListPane inherits FocusScope {
                                             SnoozeUi.request("checked", -1);
                                         } else if id == "unsnooze" {
                                             SnoozeUi.unsnooze("checked", -1);
+                                        } else if id == "labels" {
+                                            ReaderUi.open_labels = true;
                                         } else {
                                             root.bulk_message_action(id);
                                         }
@@ -1399,6 +1412,8 @@ export component MailListPane inherits FocusScope {
                                     - (mail-row.shows-code ? code-chip.natural-width + 4px : 0px)
                                     - (mail-row.shows-attachment ? attachment-chip.preferred-width + 4px : 0px);
                                 private property <int> label-limit: !root.dense && !root.inline-detail && !mail-row.shows-code && !mail-row.shows-attachment
+                                    && mail-row.label-room >= 3 * root.label-least-width + (mail-data.labels.length > 3 ? 26px : 0px) ? 3
+                                    : !root.dense && !root.inline-detail && !mail-row.shows-code && !mail-row.shows-attachment
                                     && mail-row.label-room >= 2 * root.label-least-width + (mail-data.labels.length > 2 ? 26px : 0px) ? 2
                                     : mail-row.label-room >= root.label-least-width + (mail-data.labels.length > 1 ? 26px : 0px) ? 1
                                     : 0;

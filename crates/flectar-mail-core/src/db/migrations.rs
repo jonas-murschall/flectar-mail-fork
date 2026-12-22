@@ -129,6 +129,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::Plain(include_str!("migrations/104_files_of_drafts.sql")),
     Migration::Plain(include_str!("migrations/105_reply_to.sql")),
     Migration::Plain(include_str!("migrations/106_feeds.sql")),
+    Migration::Plain(include_str!("migrations/107_list_sorts.sql")),
 ];
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -703,6 +704,7 @@ mod tests {
             "messages",
             "messages_fts",
             "notification_outbox",
+            "list_sorts",
             "oldest_first_lists",
             "pending_actions",
             "pop3_sync_state",

@@ -552,8 +552,8 @@ pub struct CoreMailSource {
     profile_accounts: Arc<std::sync::Mutex<Option<Arc<[i64]>>>>,
     /// Whether mail lists show conversations or each message on its own.
     grouping: Arc<std::sync::Mutex<MailGrouping>>,
-    /// The lists shown oldest first; every other list is newest first.
-    oldest_first: Arc<std::sync::Mutex<std::collections::HashSet<Scope>>>,
+    /// The sort each list keeps. A list missing here is newest first.
+    sorts: Arc<std::sync::Mutex<std::collections::HashMap<Scope, ListOrder>>>,
 }
 
 /// Accounts changed outside the window, such as on another device through
@@ -636,15 +636,12 @@ impl CoreMailSource {
 
     /// The order `scope` lists its mail in.
     pub fn order(&self, scope: Scope) -> ListOrder {
-        let oldest_first = self
-            .oldest_first
+        self.sorts
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if oldest_first.contains(&scope) {
-            ListOrder::OldestFirst
-        } else {
-            ListOrder::NewestFirst
-        }
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&scope)
+            .copied()
+            .unwrap_or(ListOrder::NewestFirst)
     }
 
     /// List `scope` in `order` from now on. Returns whether that changed;
@@ -652,16 +649,21 @@ impl CoreMailSource {
     /// keeps it for later sessions.
     pub fn set_order(&self, scope: Scope, order: ListOrder) -> bool {
         {
-            let mut oldest_first = self
-                .oldest_first
+            let mut sorts = self
+                .sorts
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let changed = match order {
-                ListOrder::OldestFirst => oldest_first.insert(scope),
-                ListOrder::NewestFirst => oldest_first.remove(&scope),
-            };
-            if !changed {
+            let previous = sorts
+                .get(&scope)
+                .copied()
+                .unwrap_or(ListOrder::NewestFirst);
+            if previous == order {
                 return false;
+            }
+            if order == ListOrder::NewestFirst {
+                sorts.remove(&scope);
+            } else {
+                sorts.insert(scope, order);
             }
         }
         // After the new order is in place: a load that reads the new
@@ -745,17 +747,16 @@ impl CoreMailSource {
             })?;
         // A list whose saved order can't be read is newest first, as before
         // it was turned around.
-        let oldest_first =
-            oldest_first_scopes(core.oldest_first_lists().await.unwrap_or_else(|error| {
-                tracing::warn!(%error, "mail list orders could not be read");
-                Vec::new()
-            }));
+        let sorts = saved_sorts(core.list_sorts().await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "mail list orders could not be read");
+            Vec::new()
+        }));
         Ok(Self {
             core: Arc::new(core),
             account_revision: Arc::default(),
             profile_accounts: Arc::default(),
             grouping: Arc::default(),
-            oldest_first: Arc::new(std::sync::Mutex::new(oldest_first)),
+            sorts: Arc::new(std::sync::Mutex::new(sorts)),
         })
     }
 
@@ -4743,15 +4744,16 @@ pub fn cursor_before(grouping: MailGrouping, time: i64, id: i64, order: ListOrde
     let id = match order {
         ListOrder::OldestFirst => id - 1,
         ListOrder::NewestFirst => id + 1,
+        _ => id + 1,
     };
     row_cursor(grouping, time, id)
 }
 
 /// The lists with these saved keys. A key the app no longer knows is left
 /// out, and its list is newest first.
-fn oldest_first_scopes(keys: Vec<String>) -> std::collections::HashSet<Scope> {
-    keys.into_iter()
-        .filter_map(|key| key.parse::<Scope>().ok())
+fn saved_sorts(rows: Vec<(String, ListOrder)>) -> std::collections::HashMap<Scope, ListOrder> {
+    rows.into_iter()
+        .filter_map(|(key, order)| key.parse::<Scope>().ok().map(|scope| (scope, order)))
         .collect()
 }
 
@@ -6926,7 +6928,15 @@ mod search_pagination_adapter_tests {
         let saved = source.core.oldest_first_lists().await.unwrap();
         assert_eq!(saved, [inbox.to_string()]);
         assert_eq!(
-            oldest_first_scopes(saved),
+            saved_sorts(
+                saved
+                    .into_iter()
+                    .map(|key| (key, ListOrder::OldestFirst))
+                    .collect()
+            )
+            .keys()
+            .copied()
+            .collect::<std::collections::HashSet<_>>(),
             std::collections::HashSet::from([inbox])
         );
         // A folder that is gone can't keep an order.

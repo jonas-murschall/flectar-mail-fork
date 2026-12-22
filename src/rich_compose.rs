@@ -210,7 +210,12 @@ impl LayoutBlock {
     pub(crate) fn new(html: &str) -> Option<Self> {
         static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         let html = flectar_mail_core::signatures::sanitize_html(html);
-        crate::compose_paste::styled_text(&html, &CharacterStyle::default())?;
+        // An empty table still shows, even when its cells hold no text yet.
+        if crate::compose_paste::styled_text(&html, &CharacterStyle::default()).is_none()
+            && !html.contains("<table")
+        {
+            return None;
+        }
         Some(Self {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             html: html.into(),
@@ -348,6 +353,10 @@ const MAX_TEXT_CHANGES: usize = 64;
 // The most recent edit remains undoable even when one transaction exceeds this limit.
 const MAX_HISTORY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TYPING_GROUP_BYTES: usize = 64;
+/// The deepest indent the composer offers, in steps of 24 CSS pixels.
+const MAX_INDENT: u8 = 8;
+/// One indent step, in CSS pixels, as mail apps show a nested paragraph.
+const INDENT_PX: u8 = 24;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CharacterStyle {
@@ -364,6 +373,9 @@ pub(crate) struct CharacterStyle {
     /// The alignment of the paragraph the character is in, which all of its characters share:
     /// that of its first character after any list or quote marker.
     pub(crate) align: Alignment,
+    /// How far the paragraph is indented, in steps of 24 CSS pixels. List items at a deeper
+    /// step become a nested list.
+    pub(crate) indent: u8,
     /// The image or layout block an object placeholder holds.
     pub(crate) embed: Option<Embed>,
 }
@@ -389,25 +401,46 @@ impl CharacterStyle {
 /// A color as `0xRRGGBB`.
 pub(crate) type Rgb = u32;
 
-/// The text sizes the composer offers. Mail goes out with CSS size keywords, as other
+/// The text sizes the composer offers. The named steps go out as CSS size keywords, as other
 /// composers' `<font size>` steps do, so each reader scales them from their own normal size.
+/// The pixel steps go out as that many pixels, which other mail apps keep as written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum TextSize {
     Small,
+    Px10,
+    Px12,
+    Px14,
     #[default]
     Normal,
+    Px18,
     Large,
+    Px24,
     Huge,
 }
 
 impl TextSize {
-    pub(crate) const ALL: [Self; 4] = [Self::Small, Self::Normal, Self::Large, Self::Huge];
+    pub(crate) const ALL: [Self; 9] = [
+        Self::Small,
+        Self::Px10,
+        Self::Px12,
+        Self::Px14,
+        Self::Normal,
+        Self::Px18,
+        Self::Large,
+        Self::Px24,
+        Self::Huge,
+    ];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Small => "small",
+            Self::Px10 => "10",
+            Self::Px12 => "12",
+            Self::Px14 => "14",
             Self::Normal => "normal",
+            Self::Px18 => "18",
             Self::Large => "large",
+            Self::Px24 => "24",
             Self::Huge => "huge",
         }
     }
@@ -416,29 +449,39 @@ impl TextSize {
         Self::ALL.into_iter().find(|size| size.name() == name)
     }
 
-    /// The CSS keyword sent for it: 13, 24 and 32 pixels against the usual 16, as `<font
-    /// size>` 2, 5 and 6 are.
+    /// The CSS sent for it: keywords for the named steps, and pixels for the others. Normal
+    /// names no size, so each reader uses their own.
     fn css(self) -> Option<&'static str> {
         match self {
             Self::Small => Some("small"),
+            Self::Px10 => Some("10px"),
+            Self::Px12 => Some("12px"),
+            Self::Px14 => Some("14px"),
             Self::Normal => None,
+            Self::Px18 => Some("18px"),
             Self::Large => Some("x-large"),
+            Self::Px24 => Some("24px"),
             Self::Huge => Some("xx-large"),
         }
     }
 
     fn from_css(value: &str) -> Option<Self> {
-        [Self::Small, Self::Large, Self::Huge]
+        Self::ALL
             .into_iter()
             .find(|size| size.css() == Some(value))
     }
 
-    /// Its size against normal text, as the keywords it's sent with are.
+    /// Its size against normal text, as the sizes it's sent with are against 16 pixels.
     pub(crate) fn scale(self) -> f32 {
         match self {
             Self::Small => 13.0 / 16.0,
+            Self::Px10 => 10.0 / 16.0,
+            Self::Px12 => 12.0 / 16.0,
+            Self::Px14 => 14.0 / 16.0,
             Self::Normal => 1.0,
+            Self::Px18 => 18.0 / 16.0,
             Self::Large => 1.5,
+            Self::Px24 => 24.0 / 16.0,
             Self::Huge => 2.0,
         }
     }
@@ -643,16 +686,18 @@ pub(crate) enum Alignment {
     Left,
     Center,
     Right,
+    Justify,
 }
 
 impl Alignment {
-    pub(crate) const ALL: [Self; 3] = [Self::Left, Self::Center, Self::Right];
+    pub(crate) const ALL: [Self; 4] = [Self::Left, Self::Center, Self::Right, Self::Justify];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Left => "left",
             Self::Center => "center",
             Self::Right => "right",
+            Self::Justify => "justify",
         }
     }
 
@@ -1440,6 +1485,34 @@ impl RichComposeDocument {
         self.selected_object()?.layout()
     }
 
+    /// The cells of the table the selection holds, one per line after a `rows x columns` line,
+    /// or empty when the selection is not a table the composer inserted.
+    pub(crate) fn selected_table_text(&self) -> String {
+        let Some(block) = self.selected_layout() else {
+            return String::new();
+        };
+        let Some((rows, columns, cells)) = table_cells(&block.html) else {
+            return String::new();
+        };
+        let mut text = format!("{rows}x{columns}");
+        for cell in cells {
+            text.push('\n');
+            text.push_str(&cell);
+        }
+        text
+    }
+
+    /// Rewrites the selected table from `text`, whose first line is `rows x columns` and whose
+    /// following lines are the cells. `None` when the selection is not a table.
+    pub(crate) fn replace_table_cells(&mut self, text: &str) -> Option<ComposeSelection> {
+        self.selected_layout()?;
+        let mut lines = text.lines();
+        let (rows, columns) = parse_table_size(lines.next()?.trim())?;
+        let cells = lines.map(str::to_owned).collect::<Vec<_>>();
+        let html = table_html(rows, columns, &cells);
+        self.replace_selected_layout(&html)
+    }
+
     /// The style of the object placeholder the selection holds, when it holds that alone.
     fn selected_object(&self) -> Option<&CharacterStyle> {
         let anchor = valid_offset(&self.text, self.selection.0);
@@ -1683,6 +1756,11 @@ impl RichComposeDocument {
                     self.set_alignment(start, end, align);
                 }
             }
+            Some(("table", value)) => {
+                if let Some((rows, columns)) = parse_table_size(value) {
+                    return self.insert_table(rows, columns);
+                }
+            }
             Some(("image-size", value)) => {
                 if let Some(size) = ImageSize::from_name(value) {
                     self.edit_images(start, end, |image| {
@@ -1724,6 +1802,7 @@ impl RichComposeDocument {
                             link: style.link.clone(),
                             link_is_auto: style.link_is_auto,
                             align: style.align,
+                            indent: style.indent,
                             embed: style.embed.clone(),
                             ..base.clone()
                         };
@@ -1740,6 +1819,8 @@ impl RichComposeDocument {
                 "bullet" => return self.toggle_block(BlockKind::Bullet, start, end),
                 "number" => return self.toggle_block(BlockKind::Number, start, end),
                 "quote" => return self.toggle_block(BlockKind::Quote, start, end),
+                "indent" => self.change_indent(start, end, 1),
+                "outdent" => self.change_indent(start, end, -1),
                 _ => {}
             },
         }
@@ -1980,10 +2061,12 @@ impl RichComposeDocument {
 
         let mut html = String::with_capacity(text.len());
         let mut open = None;
+        let mut lists = Vec::new();
         let mut line_start = 0;
 
         for line in text.split('\n') {
             if let Some((_, extra)) = inserted.filter(|(at, _)| line_start >= *at) {
+                close_lists(&mut html, &mut lists);
                 close_html_block(&mut html, &mut open);
                 html.push_str(extra);
                 inserted = None;
@@ -1994,51 +2077,42 @@ impl RichComposeDocument {
             let end = line_start + line.strip_suffix('\r').unwrap_or(line).len();
             let content = (line_start + skip).min(end)..end;
             let align = self.paragraph_alignment(line_start);
+            let indent = self.paragraph_indent(line_start);
             match block.map(|(block, _)| block) {
                 Some(LineBlock::Bullet) => {
-                    if open != Some(OpenHtmlBlock::Bullets) {
-                        close_html_block(&mut html, &mut open);
-                        html.push_str("<ul>");
-                        open = Some(OpenHtmlBlock::Bullets);
-                    }
-                    append_list_item_start(&mut html, align);
+                    open_list_item(&mut html, &mut lists, false, 1, indent);
+                    append_list_item_start(&mut html, align, indent);
                     append_inline_html(&mut html, &self.text, styles, content);
                     html.push_str("</li>");
+                    open = None;
                 }
                 Some(LineBlock::Number(number)) => {
                     // Recipients see the numbers shown in the composer: a
                     // number that does not continue the list starts a new one.
-                    let number = u64::from(number);
-                    if open != Some(OpenHtmlBlock::Numbers { next: number }) {
-                        close_html_block(&mut html, &mut open);
-                        if number == 1 {
-                            html.push_str("<ol>");
-                        } else {
-                            use std::fmt::Write;
-                            write!(html, "<ol start=\"{number}\">")
-                                .expect("writing to a String cannot fail");
-                        }
-                    }
-                    open = Some(OpenHtmlBlock::Numbers { next: number + 1 });
-                    append_list_item_start(&mut html, align);
+                    open_list_item(&mut html, &mut lists, true, u64::from(number), indent);
+                    append_list_item_start(&mut html, align, indent);
                     append_inline_html(&mut html, &self.text, styles, content);
                     html.push_str("</li>");
+                    open = None;
                 }
                 Some(LineBlock::Quote) => {
+                    close_lists(&mut html, &mut lists);
                     if open != Some(OpenHtmlBlock::Quote) {
                         close_html_block(&mut html, &mut open);
                         html.push_str("<blockquote>");
                         open = Some(OpenHtmlBlock::Quote);
                     }
-                    append_line_html(&mut html, &self.text, styles, content, align);
+                    append_line_html(&mut html, &self.text, styles, content, align, indent);
                 }
                 None => {
+                    close_lists(&mut html, &mut lists);
                     close_html_block(&mut html, &mut open);
-                    append_line_html(&mut html, &self.text, styles, content, align);
+                    append_line_html(&mut html, &self.text, styles, content, align, indent);
                 }
             }
             line_start += line.len() + 1;
         }
+        close_lists(&mut html, &mut lists);
         close_html_block(&mut html, &mut open);
         if let Some((_, extra)) = inserted {
             html.push_str(extra);
@@ -2218,6 +2292,64 @@ impl RichComposeDocument {
         self.commit_style_edit(first, before);
     }
 
+    /// The indent of the paragraph starting at `line_start`, in steps.
+    pub(crate) fn paragraph_indent(&self, line_start: usize) -> u8 {
+        let line = &self.text[line_start..];
+        let line = &line[..line.find('\n').unwrap_or(line.len())];
+        let marker = block_prefix_text(line).map_or(0, |(_, bytes)| bytes);
+        self.style_at(line_start + marker)
+            .or_else(|| self.style_at(line_start))
+            .map_or(0, |style| style.indent)
+    }
+
+    /// Indents or outdents every paragraph from `start_byte` to `end_byte`, or the caret's.
+    fn change_indent(&mut self, start_byte: usize, end_byte: usize, delta: i8) {
+        let first = self.text[..start_byte]
+            .rfind('\n')
+            .map_or(0, |index| index + 1);
+        let end_probe = if end_byte > start_byte && self.text[..end_byte].ends_with('\n') {
+            end_byte - 1
+        } else {
+            end_byte
+        };
+        let last = self.text[end_probe..]
+            .find('\n')
+            .map_or(self.text.len(), |index| end_probe + index + 1);
+        let next = |indent: u8| {
+            if delta > 0 {
+                indent.saturating_add(1).min(MAX_INDENT)
+            } else {
+                indent.saturating_sub(1)
+            }
+        };
+        self.typing_style.indent = next(self.typing_style.indent);
+        if first == last {
+            self.typing_override = Some(start_byte);
+            self.bump_revision();
+            return;
+        }
+        let before = self.begin_style_edit(first..last);
+        self.edit_styles(first, last, |style| style.indent = next(style.indent));
+        self.bump_revision();
+        self.commit_style_edit(first, before);
+    }
+
+    /// Puts a simple table of `rows` by `columns` empty cells at the caret, as one layout
+    /// block other mail apps show as a table.
+    fn insert_table(&mut self, rows: u8, columns: u8) -> ComposeSelection {
+        let html = table_html(rows, columns, &[]);
+        let Some(block) = LayoutBlock::new(&html) else {
+            return self.selection();
+        };
+        let anchor = valid_offset(&self.text, self.selection.0);
+        let cursor = valid_offset(&self.text, self.selection.1);
+        let (start, end) = ordered(anchor, cursor);
+        let (text, runs) = layout_runs(block);
+        let caret = start + text.len();
+        self.replace_runs(start..end, &text, &runs, caret);
+        self.update_selection(to_i32(start), to_i32(caret))
+    }
+
     /// Gives every character of the paragraphs from `range.start` to `range.end` its
     /// paragraph's alignment, after an edit that may have joined or split them.
     fn normalize_alignment(&mut self, range: Range<usize>) {
@@ -2230,23 +2362,27 @@ impl RichComposeDocument {
                 .find('\n')
                 .map_or(self.text.len(), |index| line_start + index + 1);
             let align = self.paragraph_alignment(line_start);
+            let indent = self.paragraph_indent(line_start);
             let first = self
                 .styles
                 .partition_point(|run| run.range.end <= line_start);
             if self.styles[first..]
                 .iter()
                 .take_while(|run| run.range.start < line_end)
-                .any(|run| run.style.align != align)
+                .any(|run| run.style.align != align || run.style.indent != indent)
             {
-                changes.push((line_start..line_end, align));
+                changes.push((line_start..line_end, align, indent));
             }
             if line_end > range.end {
                 break;
             }
             line_start = line_end;
         }
-        for (line, align) in changes {
-            self.edit_styles(line.start, line.end, |style| style.align = align);
+        for (line, align, indent) in changes {
+            self.edit_styles(line.start, line.end, |style| {
+                style.align = align;
+                style.indent = indent;
+            });
         }
     }
 
@@ -2949,8 +3085,6 @@ enum LineBlock {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OpenHtmlBlock {
-    Bullets,
-    Numbers { next: u64 },
     Quote,
 }
 
@@ -2975,11 +3109,173 @@ fn html_line_block(line: &str) -> Option<(LineBlock, usize)> {
 
 fn close_html_block(html: &mut String, open: &mut Option<OpenHtmlBlock>) {
     match open.take() {
-        Some(OpenHtmlBlock::Bullets) => html.push_str("</ul>"),
-        Some(OpenHtmlBlock::Numbers { .. }) => html.push_str("</ol>"),
         Some(OpenHtmlBlock::Quote) => html.push_str("</blockquote>"),
         None => {}
     }
+}
+
+/// One open list while HTML is written: whether it is numbered, and the number its next item
+/// at this level should have.
+struct OpenList {
+    ordered: bool,
+    next: u64,
+}
+
+/// Opens or continues the list an item belongs to, nesting it when `indent` is deeper than
+/// the lists already open. A numbered item whose number does not continue the list starts a
+/// new one, so recipients see the number the composer shows.
+fn open_list_item(
+    html: &mut String,
+    lists: &mut Vec<OpenList>,
+    ordered: bool,
+    number: u64,
+    indent: u8,
+) {
+    // A nested list needs an item above it. The first item of a list stays at the top
+    // level, and its indent goes on the item as margin.
+    let depth = (usize::from(indent) + 1).min(lists.len() + 1);
+    while lists.len() > depth {
+        close_one_list(html, lists);
+    }
+    if lists.len() == depth {
+        let continues = lists.last().is_some_and(|list| {
+            list.ordered == ordered && (!ordered || list.next == number)
+        });
+        if !continues {
+            close_one_list(html, lists);
+        }
+    }
+    while lists.len() < depth {
+        // A nested list sits inside the item above it, which stays open until that list ends.
+        if lists.is_empty() {
+            if ordered && number != 1 {
+                use std::fmt::Write;
+                write!(html, "<ol start=\"{number}\">").expect("writing to a String cannot fail");
+            } else if ordered {
+                html.push_str("<ol>");
+            } else {
+                html.push_str("<ul>");
+            }
+        } else {
+            if html.ends_with("</li>") {
+                html.truncate(html.len() - "</li>".len());
+            }
+            if ordered {
+                html.push_str("<ol>");
+            } else {
+                html.push_str("<ul>");
+            }
+        }
+        lists.push(OpenList {
+            ordered,
+            next: if ordered { number } else { 1 },
+        });
+    }
+    if let Some(list) = lists.last_mut() {
+        list.next = number.saturating_add(1);
+    }
+}
+
+fn close_one_list(html: &mut String, lists: &mut Vec<OpenList>) {
+    let Some(list) = lists.pop() else {
+        return;
+    };
+    html.push_str(if list.ordered { "</ol>" } else { "</ul>" });
+    if !lists.is_empty() {
+        html.push_str("</li>");
+    }
+}
+
+fn close_lists(html: &mut String, lists: &mut Vec<OpenList>) {
+    while !lists.is_empty() {
+        close_one_list(html, lists);
+    }
+}
+
+/// `2x3` as a table size the composer inserts, at most 8 rows and 6 columns.
+fn parse_table_size(value: &str) -> Option<(u8, u8)> {
+    let (rows, columns) = value.split_once('x')?;
+    let rows: u8 = rows.parse().ok()?;
+    let columns: u8 = columns.parse().ok()?;
+    ((1..=8).contains(&rows) && (1..=6).contains(&columns)).then_some((rows, columns))
+}
+
+/// A simple table other mail apps show, with a border and room in each cell. `cells` fills
+/// the cells in order; missing cells stay empty.
+pub(crate) fn table_html(rows: u8, columns: u8, cells: &[String]) -> String {
+    let mut html = String::from(
+        "<table border=\"1\" cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;width:100%\">",
+    );
+    for row in 0..rows {
+        html.push_str("<tr>");
+        for column in 0..columns {
+            let index = usize::from(row) * usize::from(columns) + usize::from(column);
+            html.push_str("<td style=\"border:1px solid #999999;padding:6px\">");
+            match cells.get(index).map(|cell| cell.trim()).filter(|cell| !cell.is_empty()) {
+                Some(cell) => {
+                    for character in cell.chars() {
+                        append_html_char(&mut html, character);
+                    }
+                }
+                None => html.push_str("&nbsp;"),
+            }
+            html.push_str("</td>");
+        }
+        html.push_str("</tr>");
+    }
+    html.push_str("</table>");
+    html
+}
+
+/// The cell texts of a table the composer inserted, or `None` when `html` is not one.
+pub(crate) fn table_cells(html: &str) -> Option<(u8, u8, Vec<String>)> {
+    if !html.contains("<table") {
+        return None;
+    }
+    let mut rows = Vec::new();
+    let mut rest = html;
+    while let Some(row_at) = rest.find("<tr") {
+        rest = &rest[row_at..];
+        let row_end = rest.find("</tr>")?;
+        let row = &rest[..row_end];
+        let mut cells = Vec::new();
+        let mut cell_rest = row;
+        while let Some(cell_at) = cell_rest.find("<td") {
+            cell_rest = &cell_rest[cell_at..];
+            let start = cell_rest.find('>')? + 1;
+            let end = cell_rest.find("</td>")?;
+            let inner = cell_rest[start..end]
+                .replace("<br>", "")
+                .replace("<br/>", "")
+                .replace("&nbsp;", "");
+            cells.push(decode_table_text(&inner));
+            cell_rest = &cell_rest[end + 5..];
+        }
+        if cells.is_empty() {
+            return None;
+        }
+        rows.push(cells);
+        rest = &rest[row_end + 5..];
+    }
+    let columns = rows.first()?.len();
+    if columns == 0
+        || columns > 6
+        || rows.len() > 8
+        || rows.iter().any(|row| row.len() != columns)
+    {
+        return None;
+    }
+    let row_count = u8::try_from(rows.len()).ok()?;
+    let cells = rows.into_iter().flatten().collect();
+    Some((row_count, columns as u8, cells))
+}
+
+fn decode_table_text(html: &str) -> String {
+    html.replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
 }
 
 /// A centered or right-aligned paragraph is written with both the `align` attribute and
@@ -2990,13 +3286,25 @@ fn append_line_html(
     styles: &[ComposeStyleRun],
     range: Range<usize>,
     align: Alignment,
+    indent: u8,
 ) {
-    match align {
-        Alignment::Left => output.push_str("<div>"),
-        align => {
+    let margin = (indent > 0).then(|| format!("margin-left:{}px", u16::from(indent) * u16::from(INDENT_PX)));
+    match (align, margin.as_deref()) {
+        (Alignment::Left, None) => output.push_str("<div>"),
+        (Alignment::Left, Some(margin)) => {
+            output.push_str("<div style=\"");
+            output.push_str(margin);
+            output.push_str("\">");
+        }
+        (align, margin) => {
             output.push_str("<div align=\"");
             output.push_str(align.name());
-            output.push_str("\" style=\"text-align:");
+            output.push_str("\" style=\"");
+            if let Some(margin) = margin {
+                output.push_str(margin);
+                output.push(';');
+            }
+            output.push_str("text-align:");
             output.push_str(align.name());
             output.push_str("\">");
         }
@@ -3046,15 +3354,25 @@ fn image_css(width: u32) -> String {
     format!("width:{width}px;max-width:100%;height:auto")
 }
 
-fn append_list_item_start(output: &mut String, align: Alignment) {
-    match align {
-        Alignment::Left => output.push_str("<li>"),
-        align => {
-            output.push_str("<li style=\"text-align:");
-            output.push_str(align.name());
-            output.push_str("\">");
+fn append_list_item_start(output: &mut String, align: Alignment, indent: u8) {
+    if align == Alignment::Left && indent == 0 {
+        output.push_str("<li>");
+        return;
+    }
+    output.push_str("<li style=\"");
+    if indent > 0 {
+        output.push_str("margin-left:");
+        output.push_str(&(u16::from(indent) * u16::from(INDENT_PX)).to_string());
+        output.push_str("px");
+        if align != Alignment::Left {
+            output.push(';');
         }
     }
+    if align != Alignment::Left {
+        output.push_str("text-align:");
+        output.push_str(align.name());
+    }
+    output.push_str("\">");
 }
 
 /// The CSS for a run's color, highlight, size and font, if it has any: what goes in the
@@ -3356,7 +3674,7 @@ struct HtmlImport {
     links: Vec<Option<Arc<str>>>,
     /// The styles of the spans the text is in, innermost last: none for a span without one.
     spans: Vec<Option<SpanStyle>>,
-    list: Option<ImportedList>,
+    lists: Vec<ImportedList>,
     in_item: bool,
     in_quote: bool,
     lines: usize,
@@ -3366,6 +3684,9 @@ struct HtmlImport {
     /// The alignment of the paragraph being read, and of each line read so far.
     align: Alignment,
     line_aligns: Vec<Alignment>,
+    /// The indent of the paragraph being read, and of each line read so far.
+    indent: u8,
+    line_indents: Vec<u8>,
 }
 
 /// The color, highlight, size and font a span gives the text in it.
@@ -3396,24 +3717,50 @@ impl SpanStyle {
     }
 }
 
-/// The alignment `append_line_html` writes for a paragraph, from its `align` attribute and
-/// `style`, or `None` for anything else.
-fn saved_alignment(align: Option<&str>, style: Option<&str>) -> Option<Alignment> {
-    let from_style = match style.map(str::trim) {
-        None => None,
-        Some(style) => {
-            let value = style.strip_prefix("text-align:")?.trim();
-            Some(Alignment::from_name(value).filter(|align| *align != Alignment::Left)?)
+/// The alignment and indent `append_line_html` writes for a paragraph, from its `align`
+/// attribute and `style`, or `None` for anything else.
+fn saved_paragraph(align: Option<&str>, style: Option<&str>) -> Option<(Alignment, u8)> {
+    let mut from_style = None;
+    let mut indent = 0;
+    if let Some(style) = style.map(str::trim).filter(|style| !style.is_empty()) {
+        for declaration in style.split(';').filter(|part| !part.trim().is_empty()) {
+            let (property, value) = declaration.split_once(':')?;
+            let value = value.trim();
+            match property.trim() {
+                "text-align" => {
+                    from_style = Some(
+                        Alignment::from_name(value).filter(|align| *align != Alignment::Left)?,
+                    );
+                }
+                "margin-left" => {
+                    let pixels = value.strip_suffix("px")?.trim().parse::<u16>().ok()?;
+                    if pixels == 0 || pixels % u16::from(INDENT_PX) != 0 {
+                        return None;
+                    }
+                    indent = u8::try_from(pixels / u16::from(INDENT_PX)).ok()?;
+                    if indent > MAX_INDENT {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
         }
-    };
+    }
     let from_attribute = match align {
         None => None,
         Some(value) => Some(Alignment::from_name(value.trim())?),
     };
-    match (from_attribute, from_style) {
-        (Some(attribute), Some(style)) if attribute != style => None,
-        (attribute, style) => Some(style.or(attribute).unwrap_or_default()),
-    }
+    let alignment = match (from_attribute, from_style) {
+        (Some(attribute), Some(style)) if attribute != style => return None,
+        (attribute, style) => style.or(attribute).unwrap_or_default(),
+    };
+    Some((alignment, indent))
+}
+
+/// The alignment alone, for a list item, which carries its indent as nesting.
+fn saved_alignment(align: Option<&str>, style: Option<&str>) -> Option<Alignment> {
+    let (alignment, indent) = saved_paragraph(align, style)?;
+    (indent == 0).then_some(alignment)
 }
 
 impl HtmlImport {
@@ -3439,6 +3786,7 @@ impl HtmlImport {
                 .and_then(|span| span.family.clone())
                 .unwrap_or_default(),
             align: Alignment::default(),
+            indent: 0,
             embed: None,
         }
     }
@@ -3510,6 +3858,7 @@ impl HtmlImport {
         }
         self.lines += 1;
         self.line_aligns.push(self.align);
+        self.line_indents.push(self.indent);
         self.line_open = true;
         self.line_has_text = false;
         self.pending_space = None;
@@ -3593,7 +3942,9 @@ impl HtmlImport {
                 }
                 "div" if !self.in_item => {
                     self.end_line();
-                    self.align = saved_alignment(align.as_deref(), style.as_deref())?;
+                    let (alignment, indent) = saved_paragraph(align.as_deref(), style.as_deref())?;
+                    self.align = alignment;
+                    self.indent = indent;
                 }
                 "div" if style.is_some() || align.is_some() => return None,
                 "br" if !self.in_item => {
@@ -3602,9 +3953,9 @@ impl HtmlImport {
                     }
                     self.end_line();
                 }
-                "ul" | "ol" if self.list.is_none() && !self.in_quote => {
+                "ul" | "ol" if !self.in_quote && self.lists.len() < usize::from(MAX_INDENT) + 1 => {
                     self.end_line();
-                    self.list = Some(ImportedList {
+                    self.lists.push(ImportedList {
                         ordered: name == "ol",
                         next: start
                             .and_then(|start| start.trim().parse().ok())
@@ -3612,25 +3963,26 @@ impl HtmlImport {
                     });
                 }
                 "li" => {
-                    let list = self.list?;
+                    let depth = self.lists.len().checked_sub(1)?;
+                    let list = *self.lists.last()?;
                     if align.is_some() {
                         return None;
                     }
                     self.end_line();
                     self.align = saved_alignment(None, style.as_deref())?;
+                    self.indent = u8::try_from(depth).ok()?;
                     self.start_line();
                     if list.ordered {
                         self.push(&format!("{}. ", list.next), CharacterStyle::default());
-                        self.list = Some(ImportedList {
-                            next: list.next.saturating_add(1),
-                            ..list
-                        });
+                        if let Some(list) = self.lists.last_mut() {
+                            list.next = list.next.saturating_add(1);
+                        }
                     } else {
                         self.push("• ", CharacterStyle::default());
                     }
                     self.in_item = true;
                 }
-                "blockquote" if !self.in_quote && self.list.is_none() => {
+                "blockquote" if !self.in_quote && self.lists.is_empty() => {
                     self.end_line();
                     self.in_quote = true;
                 }
@@ -3656,15 +4008,17 @@ impl HtmlImport {
                 "div" => {
                     self.end_line();
                     self.align = Alignment::default();
+                    self.indent = 0;
                 }
                 "li" => {
                     self.in_item = false;
                     self.end_line();
                     self.align = Alignment::default();
+                    self.indent = 0;
                 }
                 "ul" | "ol" => {
-                    self.list = None;
-                    self.in_item = false;
+                    self.lists.pop()?;
+                    self.in_item = !self.lists.is_empty();
                     self.end_line();
                 }
                 "blockquote" => {
@@ -3689,16 +4043,19 @@ impl HtmlImport {
         }
         // Each line, with the line end after it, takes its paragraph's alignment.
         let mut line_start = 0;
-        for align in std::mem::take(&mut self.line_aligns) {
+        let indents = std::mem::take(&mut self.line_indents);
+        for (index, align) in std::mem::take(&mut self.line_aligns).into_iter().enumerate() {
+            let indent = indents.get(index).copied().unwrap_or(0);
             let line_end = self.text[line_start..]
                 .find('\n')
                 .map_or(self.text.len(), |index| line_start + index + 1);
-            if align != Alignment::default() {
+            if align != Alignment::default() || indent != 0 {
                 split_style_run_at(&mut self.styles, line_start);
                 split_style_run_at(&mut self.styles, line_end);
                 for run in &mut self.styles {
                     if run.range.start >= line_start && run.range.end <= line_end {
                         run.style.align = align;
+                        run.style.indent = indent;
                     }
                 }
             }
@@ -3808,6 +4165,7 @@ fn is_plain_style(style: &CharacterStyle, base: &CharacterStyle) -> bool {
         && style.size == base.size
         && style.family == base.family
         && style.align == Alignment::Left
+        && style.indent == 0
         && style.embed.is_none()
         && (style.link.is_none() || style.link_is_auto)
 }
@@ -5350,10 +5708,6 @@ mod tests {
             ("<div style=\"color:red\">red</div>", "red"),
             ("<div><img src=\"cid:logo\" alt=\"Logo\"></div>", "Logo"),
             (
-                "<ul><li>one<ul><li>nested</li></ul></li></ul>",
-                "• one\n• nested",
-            ),
-            (
                 "<blockquote><blockquote>nested</blockquote></blockquote>",
                 "│ nested",
             ),
@@ -6584,10 +6938,6 @@ mod tests {
                 "comic",
             ),
             (
-                "<div style=\"text-align:justify\">justified</div>",
-                "justified",
-            ),
-            (
                 "<div align=\"center\" style=\"text-align:right\">mixed</div>",
                 "mixed",
             ),
@@ -6963,5 +7313,52 @@ mod tests {
             reopened.style_at(0).unwrap().family,
             FontFamily::Named("Comic Sans MS".into())
         );
+    }
+
+    #[test]
+    fn toolbar_sizes_fonts_justify_indent_and_tables_go_out_as_mail() {
+        let mut document = RichComposeDocument::default();
+        document.load("Hello", 0, 5);
+        document.format("family:Arial", "Hello", 0, 5);
+        document.format("size:14", "Hello", 0, 5);
+        document.format("color:#336699", "Hello", 0, 5);
+        document.format("align:justify", "Hello", 0, 5);
+        document.format("indent", "Hello", 0, 5);
+        let html = document.body_html().unwrap();
+        assert!(html.contains("font-family:'Arial'"), "{html}");
+        assert!(html.contains("font-size:14px"), "{html}");
+        assert!(html.contains("color:#336699"), "{html}");
+        assert!(html.contains("align=\"justify\""), "{html}");
+        assert!(html.contains("text-align:justify"), "{html}");
+        assert!(html.contains("margin-left:24px"), "{html}");
+
+        let mut reopened = RichComposeDocument::default();
+        reopened.load_html(&html, "Hello").unwrap();
+        assert_eq!(reopened.paragraph_alignment(0), Alignment::Justify);
+        assert_eq!(reopened.paragraph_indent(0), 1);
+
+        let mut document = RichComposeDocument::default();
+        document.load("• One\n• Two", 0, 0);
+        let second = "• One\n".len() as i32;
+        document.format("indent", "• One\n• Two", second, second);
+        let nested = document.body_html().unwrap();
+        assert!(
+            nested.contains("<ul><li>One<ul><li style=\"margin-left:24px\">Two</li></ul></li></ul>"),
+            "{nested}"
+        );
+
+        document.load("", 0, 0);
+        document.format("table:2x2", "", 0, 0);
+        let table = document.body_html().unwrap();
+        assert!(table.contains("<table"), "{table}");
+        assert!(table.contains("border=\"1\""), "{table}");
+        let cells = document.selected_table_text();
+        assert!(cells.starts_with("2x2"), "{cells}");
+        document
+            .replace_table_cells("2x2\nName\nAmount\nTea\n3")
+            .unwrap();
+        let filled = document.body_html().unwrap();
+        assert!(filled.contains("Name"), "{filled}");
+        assert!(filled.contains("Amount"), "{filled}");
     }
 }

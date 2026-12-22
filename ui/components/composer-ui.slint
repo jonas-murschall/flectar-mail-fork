@@ -102,6 +102,7 @@ export global ComposerUi {
     // Whether the selection is one layout block, a part of the text kept in the layout it was
     // pasted with, such as a signature laid out in a table (#549).
     in property <bool> active-layout: false;
+    in property <bool> active-table: false;
     // On the desktop a message can move into a window of its own.
     in property <bool> can-pop-out: false;
     // When the message reminds the user unless someone replies, as shown,
@@ -168,6 +169,7 @@ export global ComposerUi {
     callback paste-formatted(string, int, int) -> bool;
     // The selected layout block's HTML to edit by hand, its pictures as cid:pictureN (#549).
     callback layout-html() -> string;
+    callback table-cells() -> string;
     // Puts the selection on the clipboard with its formatting, and for a cut takes it
     // out: false when the plain text is left to copy.
     callback copy-formatted(bool, string, int, int) -> bool;
@@ -297,6 +299,7 @@ export component BoundComposer inherits EmailComposer {
     active-image-width: ComposerUi.active-image-width;
     active-image-shown-width: ComposerUi.active-image-shown-width;
     active-layout: ComposerUi.active-layout;
+    active-table: ComposerUi.active-table;
     can-pop-out: ComposerUi.can-pop-out;
     remind-time: ComposerUi.remind-time;
     quote: ComposerUi.quote;
@@ -353,6 +356,7 @@ export component BoundComposer inherits EmailComposer {
     format-requested(kind, body, anchor, cursor) => { ComposerUi.format(kind, body, anchor, cursor); }
     paste-requested(body, anchor, cursor) => { return ComposerUi.paste-formatted(body, anchor, cursor); }
     layout-html-requested() => { return ComposerUi.layout-html(); }
+    table-cells-requested() => { return ComposerUi.table-cells(); }
     copy-requested(cut, body, anchor, cursor) => { return ComposerUi.copy-formatted(cut, body, anchor, cursor); }
     link-requested(url, body, anchor, cursor) => { ComposerUi.link(url, body, anchor, cursor); }
     body-edited(body, anchor, cursor, key-text) => { ComposerUi.edit-body(body, anchor, cursor, key-text); }

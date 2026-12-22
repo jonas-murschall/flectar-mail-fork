@@ -142,7 +142,9 @@ component ColorPicker inherits Rectangle {
     private property <bool> keyboard-used: false;
     private property <bool> open: palette-popup.is-open;
     private property <length> popup-width: root.grid-width + 2 * root.inset;
-    private property <length> popup-height: root.none-height + root.grid-height + 2 * root.inset + 6px;
+    private property <length> hex-height: root.compact ? LayoutMetrics.touch-target : 32px;
+    private property <length> popup-height: root.none-height + root.grid-height + root.hex-height + 2 * root.inset + 12px;
+    private property <string> hex-text: root.current == "none" ? "" : root.current;
 
     width: 32px;
     height: 32px;
@@ -313,6 +315,20 @@ component ColorPicker inherits Rectangle {
                     accessible-action-default => { root.choose(swatch.value); }
                     clicked => { root.choose(swatch.value); }
                     mouse-cursor: pointer;
+                }
+            }
+
+            hex-field := LineEdit {
+                x: root.inset;
+                y: root.inset + root.none-height + 6px + root.grid-height + 6px;
+                width: root.grid-width;
+                height: root.hex-height;
+                text: root.hex-text;
+                placeholder-text: @tr("Color, as #336699");
+                accepted(value) => {
+                    if (value.character-count == 7 && value.to-lowercase() != root.current) {
+                        root.choose(value.to-lowercase());
+                    }
                 }
             }
         }
@@ -523,13 +539,19 @@ export component ComposerToolbar inherits Rectangle {
                             { id: "family:default", title: @tr("font" => "Default"), checkable: true, checked: root.active-family == "default" },
                             { id: "family:serif", title: @tr("font" => "Serif"), checkable: true, checked: root.active-family == "serif" },
                             { id: "family:monospace", title: @tr("font" => "Fixed width"), checkable: true, checked: root.active-family == "monospace" },
+                            { id: "family:Arial", title: "Arial", checkable: true, checked: root.active-family == "Arial" },
+                            { id: "family:Verdana", title: "Verdana", checkable: true, checked: root.active-family == "Verdana" },
+                            { id: "family:Georgia", title: "Georgia", checkable: true, checked: root.active-family == "Georgia" },
+                            { id: "family:Times New Roman", title: "Times New Roman", checkable: true, checked: root.active-family == "Times New Roman" },
+                            { id: "family:Courier New", title: "Courier New", checkable: true, checked: root.active-family == "Courier New" },
+                            { id: "family:Tahoma", title: "Tahoma", checkable: true, checked: root.active-family == "Tahoma" },
                             // The installed font the selection is in, by name.
                             {
                                 id: "family:" + root.active-family,
                                 title: root.active-family,
                                 checkable: true,
                                 checked: true,
-                                hidden: root.active-family == "" || root.active-family == "default" || root.active-family == "serif" || root.active-family == "monospace",
+                                hidden: root.active-family == "" || root.active-family == "default" || root.active-family == "serif" || root.active-family == "monospace" || root.active-family == "Arial" || root.active-family == "Verdana" || root.active-family == "Georgia" || root.active-family == "Times New Roman" || root.active-family == "Courier New" || root.active-family == "Tahoma",
                             },
                             { id: "installed-fonts", title: @tr("Installed fonts…"), group: 1, hidden: !InstalledFonts.offered },
                         ];
@@ -559,8 +581,13 @@ export component ComposerToolbar inherits Rectangle {
                         label: @tr("Text size");
                         entries: [
                             { id: "size:small", title: @tr("text size" => "Small"), checkable: true, checked: root.active-size == "small" },
+                            { id: "size:10", title: "10", checkable: true, checked: root.active-size == "10" },
+                            { id: "size:12", title: "12", checkable: true, checked: root.active-size == "12" },
+                            { id: "size:14", title: "14", checkable: true, checked: root.active-size == "14" },
                             { id: "size:normal", title: @tr("text size" => "Normal"), checkable: true, checked: root.active-size == "normal" },
+                            { id: "size:18", title: "18", checkable: true, checked: root.active-size == "18" },
                             { id: "size:large", title: @tr("text size" => "Large"), checkable: true, checked: root.active-size == "large" },
+                            { id: "size:24", title: "24", checkable: true, checked: root.active-size == "24" },
                             { id: "size:huge", title: @tr("text size" => "Huge"), checkable: true, checked: root.active-size == "huge" },
                         ];
                         activated(id, index) => { root.apply-format(id); }
@@ -630,6 +657,7 @@ export component ComposerToolbar inherits Rectangle {
                             { id: "align:left", title: @tr("Align left"), checkable: true, checked: root.active-align == "left" },
                             { id: "align:center", title: @tr("Align center"), checkable: true, checked: root.active-align == "center" },
                             { id: "align:right", title: @tr("Align right"), checkable: true, checked: root.active-align == "right" },
+                            { id: "align:justify", title: @tr("Justify"), checkable: true, checked: root.active-align == "justify" },
                         ];
                         activated(id, index) => { root.apply-format(id); }
                     }
@@ -637,10 +665,33 @@ export component ComposerToolbar inherits Rectangle {
 
                 ToolbarButton { icon: Icons.list-unordered; icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Bulleted list"); clicked => { root.apply-format("bullet"); } }
                 ToolbarButton { icon: Icons.list-ordered; icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Numbered list"); clicked => { root.apply-format("number"); } }
+                ToolbarButton { icon: Icons.chevron-right; icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Increase indent · Tab"); clicked => { root.apply-format("indent"); } }
+                ToolbarButton { icon: Icons.chevron-left; icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Decrease indent · Shift+Tab"); clicked => { root.apply-format("outdent"); } }
                 ToolbarButton { icon: Icons.quote; icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Quote"); clicked => { root.apply-format("quote"); } }
                 if root.code-shown : ToolbarButton { icon: root.code-active ? Icons.code-filled : Icons.code; icon-color: root.code-active ? root.accent-color : root.secondary-color; active: root.code-active; hover-background: root.control-hover-color; active-background: root.accent-background; tooltip-text: @tr("Inline code"); clicked => { root.apply-format("code"); } }
                 ToolbarButton { icon: root.link-active ? Icons.link-filled : Icons.link; icon-color: root.link-active ? root.accent-color : root.secondary-color; active: root.link-active; active-background: root.accent-background; interactive: root.can-link; hover-background: root.control-hover-color; tooltip-text: root.can-link ? @tr("Add or edit link") : @tr("Select text to add a link"); clicked => { root.apply-format("link"); } }
                 if root.image-insertion-shown : ToolbarButton { icon: Icons.insert-image; icon-color: root.secondary-color; hover-background: root.control-hover-color; tooltip-text: @tr("Insert image"); clicked => { root.insert-image(); } }
+                if root.image-insertion-shown : Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    ToolbarButton {
+                        icon: Icons.file-spreadsheet-filled;
+                        icon-color: root.secondary-color;
+                        hover-background: root.control-hover-color;
+                        tooltip-text: @tr("Insert table");
+                        clicked => { table-menu.open-below(self.absolute-position.x, self.absolute-position.y, self.width, self.height, self.focus-visible); }
+                    }
+                    table-menu := PopupMenu {
+                        label: @tr("Insert table");
+                        entries: [
+                            { id: "table:2x2", title: @tr("2 × 2 table") },
+                            { id: "table:3x3", title: @tr("3 × 3 table") },
+                            { id: "table:4x3", title: @tr("4 × 3 table") },
+                            { id: "table:2x4", title: @tr("2 × 4 table") },
+                        ];
+                        activated(id, index) => { root.apply-format(id); }
+                    }
+                }
             }
 
             if root.templates-shown && !root.plain-text : Rectangle { width: 1px; height: 18px; background: root.subtle-border-color; }
@@ -671,12 +722,12 @@ export component ComposerToolbar inherits Rectangle {
         spacing: 2px;
 
         if root.format-switch-shown : BarButton {
-            text: root.plain-text ? @tr("Formatted text") : @tr("Plain text");
+            text: root.plain-text ? @tr("Plain text") : @tr("HTML");
             text-color: root.secondary-color;
             hover-background: root.control-hover-color;
             accessible-description: root.plain-text
-                ? @tr("Write this message with formatting")
-                : @tr("Send this message as plain text only");
+                ? @tr("This message is plain text. Switch to HTML to use formatting.")
+                : @tr("This message is HTML. Switch to plain text to remove formatting.");
             clicked => { root.plain-text-chosen(!root.plain-text); }
         }
 
@@ -1222,8 +1273,10 @@ export component LayoutBar inherits Rectangle {
     in property <color> raised-color;
     in property <color> secondary-color;
     in property <color> subtle-border-color;
+    in property <bool> table: false;
     callback apply-format(string);
     callback edit-html();
+    callback edit-cells();
 
     width: bar-row.preferred-width;
     height: 38px;
@@ -1260,6 +1313,13 @@ export component LayoutBar inherits Rectangle {
             text-color: root.body-color;
             hover-background: root.control-hover-color;
             clicked => { root.edit-html(); }
+        }
+
+        if root.table : BarButton {
+            text: @tr("Edit cells");
+            text-color: root.body-color;
+            hover-background: root.control-hover-color;
+            clicked => { root.edit-cells(); }
         }
 
         Rectangle {
@@ -1471,6 +1531,89 @@ export component ImageAltEditor inherits Rectangle {
 
 // Writing a layout block's HTML by hand, to change what it says and keep its layout. The pictures
 // it holds are referred to as cid:pictureN, as mail refers to the pictures a message carries.
+// Edits the cells of a table the composer inserted. The first line is the size, such as
+// 2x2, and each following line is one cell, left to right and top to bottom.
+export component TableCellEditor inherits Rectangle {
+    in property <bool> open: false;
+    in-out property <string> cells: "";
+    in property <color> background-color;
+    in property <color> body-color;
+    in property <color> frame-border-color;
+    in property <color> muted-color;
+    in property <color> title-color;
+    callback cancel();
+    callback apply(string);
+
+    z: 6000;
+
+    if root.open : Rectangle {
+        background: AppTheme.scrim;
+        TouchArea { }
+
+        FocusScope {
+            capture-key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.cancel();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(520px, parent.width - 48px);
+                height: min(420px, parent.height - 48px);
+                border-radius: LayoutMetrics.container-radius;
+                border-width: 1px;
+                border-color: root.frame-border-color;
+                background: root.background-color;
+
+                Text {
+                    x: 20px;
+                    y: 16px;
+                    width: parent.width - 40px;
+                    text: @tr("Edit table cells");
+                    color: root.title-color;
+                    font-size: TypeScale.heading-small;
+                    font-weight: 700;
+                }
+                Text {
+                    x: 20px;
+                    y: 44px;
+                    width: parent.width - 40px;
+                    text: @tr("The first line is the size, such as 2x2. Each line after it is one cell.");
+                    color: root.muted-color;
+                    font-size: TypeScale.secondary;
+                    wrap: word-wrap;
+                }
+                cells-input := TextEdit {
+                    x: 20px;
+                    y: 84px;
+                    width: parent.width - 40px;
+                    height: parent.height - 140px;
+                    text <=> root.cells;
+                }
+                Button {
+                    x: parent.width - 196px;
+                    y: parent.height - 46px;
+                    width: 80px;
+                    text: @tr("Cancel");
+                    clicked => { root.cancel(); }
+                }
+                Button {
+                    x: parent.width - 108px;
+                    y: parent.height - 46px;
+                    width: 88px;
+                    text: @tr("Apply");
+                    primary: true;
+                    clicked => { root.apply(root.cells); }
+                }
+            }
+        }
+    }
+}
+
 export component LayoutHtmlEditor inherits Rectangle {
     in property <bool> compact: false;
     in property <bool> open: false;

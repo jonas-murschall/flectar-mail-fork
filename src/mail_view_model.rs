@@ -362,8 +362,8 @@ fn add_server_only_note(entries: &mut Vec<MailListEntry>, count: u32, order: Lis
         return;
     }
     match order {
-        ListOrder::NewestFirst => entries.push(server_only_entry(count)),
         ListOrder::OldestFirst => entries.insert(0, server_only_entry(count)),
+        _ => entries.push(server_only_entry(count)),
     }
 }
 
@@ -764,6 +764,8 @@ pub(super) fn render_current(
     app.set_trash_view(is_trash_scope(scope));
     app.global::<SnoozeUi>().set_view(scope == Scope::Snoozed);
     app.set_mail_oldest_first(state.borrow().list_order == ListOrder::OldestFirst);
+    app.set_mail_sort(state.borrow().list_order.as_str().into());
+    app.set_mail_sort_label(state.borrow().list_order.label().into());
     app.set_selected_scope(scope.into());
     // New mail starts from the account the view shows (#571).
     crate::account_controller::prefer_shown_compose_account(app, &state.borrow());
@@ -1900,6 +1902,8 @@ pub(super) fn refresh_list_metadata(app: &AppWindow, state: &Rc<RefCell<InboxSta
     app.set_trash_view(is_trash_scope(scope));
     app.global::<SnoozeUi>().set_view(scope == Scope::Snoozed);
     app.set_mail_oldest_first(state.borrow().list_order == ListOrder::OldestFirst);
+    app.set_mail_sort(state.borrow().list_order.as_str().into());
+    app.set_mail_sort_label(state.borrow().list_order.label().into());
     app.set_selected_scope(scope.into());
     // New mail starts from the account the view shows (#571).
     crate::account_controller::prefer_shown_compose_account(app, &state.borrow());
