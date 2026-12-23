@@ -192,6 +192,8 @@ export component MailView inherits FocusScope {
     callback open_compose();
     callback report_rendering_issue();
     callback load-remote-images-for-message();
+    callback allow-remote-images-for-sender();
+    callback allow-remote-images-for-domain();
 
     function dispatch-message-action(action: string) {
         if root.selection-count > 0 && (action == "trash" || action == "delete_permanently") {
@@ -533,6 +535,8 @@ export component MailView inherits FocusScope {
                 open_message_in_browser => { root.open_message_in_browser(); }
                 report_rendering_issue => { root.report_rendering_issue(); }
                 load-remote-images-for-message => { root.load-remote-images-for-message(); }
+                allow-remote-images-for-sender => { root.allow-remote-images-for-sender(); }
+                allow-remote-images-for-domain => { root.allow-remote-images-for-domain(); }
             }
         }
 
@@ -750,6 +754,8 @@ export component MailView inherits FocusScope {
                 open_message_in_browser => { root.open_message_in_browser(); }
                 report_rendering_issue => { root.report_rendering_issue(); }
                 load-remote-images-for-message => { root.load-remote-images-for-message(); }
+                allow-remote-images-for-sender => { root.allow-remote-images-for-sender(); }
+                allow-remote-images-for-domain => { root.allow-remote-images-for-domain(); }
             }
 
             // Modal drawer and scrim intentionally sit above both compact pages.

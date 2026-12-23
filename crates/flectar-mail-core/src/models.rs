@@ -4194,6 +4194,9 @@ pub struct Settings {
     /// Group the mail list into collapsible local-date sections.
     #[serde(default = "default_true")]
     pub group_mail_by_date: bool,
+    /// Hide the combined All accounts section and show each account on its own.
+    #[serde(default)]
+    pub hide_unified_inbox: bool,
     /// How tightly the mail list packs its rows.
     #[serde(default)]
     pub list_density: ListDensity,
@@ -4269,6 +4272,12 @@ pub struct Settings {
     pub link_password: bool,
     #[serde(default)]
     pub load_remote_images: bool,
+    /// Sender addresses whose remote images always load.
+    #[serde(default)]
+    pub remote_image_addresses: Vec<String>,
+    /// Sender domains whose remote images always load.
+    #[serde(default)]
+    pub remote_image_domains: Vec<String>,
     /// When an unread message the user opens counts as read.
     #[serde(default)]
     pub mark_read: MarkRead,
@@ -4741,6 +4750,7 @@ impl Default for Settings {
             custom_theme: CustomTheme::default(),
             show_avatars: true,
             group_mail_by_date: true,
+            hide_unified_inbox: false,
             list_density: ListDensity::Comfortable,
             preview_lines: default_preview_lines(),
             show_tabs: true,
@@ -4763,6 +4773,8 @@ impl Default for Settings {
             link_expiry_days: default_link_expiry_days(),
             link_password: false,
             load_remote_images: false,
+            remote_image_addresses: Vec::new(),
+            remote_image_domains: Vec::new(),
             mark_read: MarkRead::Immediately,
             message_view: MessageView::Original,
             plain_text_fixed_width: default_plain_text_fixed_width(),

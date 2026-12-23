@@ -44,6 +44,8 @@ export component ReaderWindow inherits Window {
     callback open-email-link(string);
     callback report-rendering-issue();
     callback load-remote-images-for-message();
+    callback allow-remote-images-for-sender();
+    callback allow-remote-images-for-domain();
     // The reader's close button or Escape.
     callback request-close();
 
@@ -139,6 +141,8 @@ export component ReaderWindow inherits Window {
             open_message_in_browser => { root.open-message-in-browser(); }
             report_rendering_issue => { root.report-rendering-issue(); }
             load-remote-images-for-message => { root.load-remote-images-for-message(); }
+            allow-remote-images-for-sender => { root.allow-remote-images-for-sender(); }
+            allow-remote-images-for-domain => { root.allow-remote-images-for-domain(); }
         }
     }
 

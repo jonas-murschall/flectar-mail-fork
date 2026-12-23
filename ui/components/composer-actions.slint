@@ -692,6 +692,43 @@ export component ComposerToolbar inherits Rectangle {
                         activated(id, index) => { root.apply-format(id); }
                     }
                 }
+                if root.image-insertion-shown : ToolbarButton {
+                    icon: Icons.dash;
+                    icon-color: root.secondary-color;
+                    hover-background: root.control-hover-color;
+                    tooltip-text: @tr("Insert horizontal line");
+                    clicked => { root.apply-format("rule"); }
+                }
+                if root.image-insertion-shown : ToolbarButton {
+                    icon: Icons.file-code-filled;
+                    icon-color: root.secondary-color;
+                    hover-background: root.control-hover-color;
+                    tooltip-text: @tr("Insert code block");
+                    clicked => { root.apply-format("pre"); }
+                }
+                if root.image-insertion-shown : Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    ToolbarButton {
+                        icon: Icons.languages;
+                        icon-color: root.secondary-color;
+                        hover-background: root.control-hover-color;
+                        tooltip-text: @tr("Insert special character");
+                        clicked => { character-menu.open-below(self.absolute-position.x, self.absolute-position.y, self.width, self.height, self.focus-visible); }
+                    }
+                    character-menu := PopupMenu {
+                        label: @tr("Insert special character");
+                        entries: [
+                            { id: "char:—", title: @tr("Em dash") },
+                            { id: "char:–", title: @tr("En dash") },
+                            { id: "char:“", title: @tr("Opening quote") },
+                            { id: "char:”", title: @tr("Closing quote") },
+                            { id: "char:€", title: @tr("Euro sign") },
+                            { id: "char:…", title: @tr("Ellipsis") },
+                        ];
+                        activated(id, index) => { root.apply-format(id); }
+                    }
+                }
             }
 
             if root.templates-shown && !root.plain-text : Rectangle { width: 1px; height: 18px; background: root.subtle-border-color; }

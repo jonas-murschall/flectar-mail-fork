@@ -1,16 +1,16 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: flectar-mail 0.1.0\n"
-"POT-Creation-Date: 2026-10-16 12:17+0000\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"Language: \n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=1; plural=0;\n"
+"Project-Id-Version: flectar-mail 0.1.0/n"
+"POT-Creation-Date: 2026-10-16 12:17+0000/n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE/n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>/n"
+"Language-Team: LANGUAGE <LL@li.org>/n"
+"Language: /n"
+"MIME-Version: 1.0/n"
+"Content-Type: text/plain; charset=UTF-8/n"
+"Content-Transfer-Encoding: 8bit/n"
+"Plural-Forms: nplurals=1; plural=0;/n"
 
 #: ui/account-discovery.slint
 msgid "Looking up the server settings for {}…"
@@ -37,6 +37,12 @@ msgstr ""
 msgid ""
 "Server settings for {} are filled in from the public provider database. "
 "Check them before connecting."
+msgstr ""
+
+#: ui/account-discovery.slint
+msgid ""
+"Server settings for {} are filled in from the servers Flectar Mail knows for "
+"this provider. Check them before connecting."
 msgstr ""
 
 #: ui/account-discovery.slint
@@ -125,6 +131,7 @@ msgstr ""
 #: ui/dialogs/attachment-preview-dialog.slint
 #: ui/dialogs/calendar-details-dialog.slint
 #: ui/dialogs/compose-dialog.slint
+#: ui/dialogs/feeds-dialog.slint
 #: ui/dialogs/import-dialog.slint
 #: ui/dialogs/move-dialog.slint
 #: ui/dialogs/rendering-info-dialog.slint
@@ -433,9 +440,11 @@ msgstr ""
 
 #: ui/ai.slint
 #: ui/components/account-mail-preferences.slint
+#: ui/components/calendar.slint
 #: ui/components/composer-actions.slint
 #: ui/components/composer-controls.slint
 #: ui/device-sync.slint
+#: ui/dialogs/feeds-dialog.slint
 #: ui/dialogs/settings-dialog.slint
 #: ui/dialogs/shortcut-editor.slint
 #: ui/link-services.slint
@@ -967,6 +976,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ui/app.slint
+#: ui/components/calendar.slint
+#: ui/dialogs/feeds-dialog.slint
 msgid "Open"
 msgstr ""
 
@@ -1004,6 +1015,7 @@ msgstr ""
 #: ui/app.slint
 #: ui/components/account-mail-preferences.slint
 #: ui/components/email-templates.slint
+#: ui/components/rule-editor.slint
 #: ui/dialogs/calendar-details-dialog.slint
 #: ui/dialogs/folder-dialog.slint
 #: ui/dialogs/saved-search-dialog.slint
@@ -3877,6 +3889,8 @@ msgid "Add app keys in Sign-in settings to enable this provider."
 msgstr ""
 
 #: ui/app.slint
+#: ui/dialogs/settings-dialog.slint
+#: ui/views/onboarding-view.slint
 msgid ""
 "Gmail can’t sign in with Google in this copy of the app. Add it with a "
 "Google app password instead."
@@ -4704,6 +4718,8 @@ msgid "First day"
 msgstr ""
 
 #: ui/components/account-mail-preferences.slint
+#: ui/components/calendar.slint
+#: ui/components/rule-editor.slint
 #: ui/views/contacts-view.slint
 msgid "YYYY-MM-DD"
 msgstr ""
@@ -4851,8 +4867,77 @@ msgstr ""
 #: ui/components/account-mail-preferences.slint
 msgid ""
 "Subjects and addresses remain visible. Protected drafts stay on this device. "
-"Existing server drafts are not retroactively protected. S/MIME certificates "
-"are not supported."
+"Existing server drafts are not retroactively protected. S/MIME is set up on "
+"its own tab."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid ""
+"S/MIME signs and encrypts with an X.509 certificate. It is separate from "
+"OpenPGP."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "No S/MIME certificate imported."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Certificate for "
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "PKCS#12 password"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Password of the .p12 or .pfx file"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Import PKCS#12"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Export certificate"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Export PKCS#12"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Sign with S/MIME"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Adds an S/MIME signature. This does not use OpenPGP."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Require S/MIME encryption"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid ""
+"Blocks sending unless every recipient has an imported S/MIME certificate."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Recipient certificates"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid ""
+"One email address per line, then a blank line and the PEM certificate. A "
+"certificate collected from signed mail is stored the same way."
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Import recipient certificate"
+msgstr ""
+
+#: ui/components/account-mail-preferences.slint
+msgid "Save S/MIME settings"
 msgstr ""
 
 #: ui/components/account-mail-preferences.slint
@@ -4958,6 +5043,7 @@ msgid "Agents can't read this account."
 msgstr ""
 
 #: ui/components/agent-access-page.slint
+#: ui/components/calendar.slint
 #: ui/components/profile-controls.slint
 #: ui/device-sync.slint
 #: ui/dialogs/shortcut-editor.slint
@@ -5591,6 +5677,19 @@ msgid "DESCRIPTION"
 msgstr ""
 
 #: ui/components/calendar.slint
+msgid "Tasks"
+msgstr ""
+
+#: ui/components/calendar.slint
+msgid "New task"
+msgstr ""
+
+#: ui/components/calendar.slint
+#: ui/shared-mailboxes.slint
+msgid "Add"
+msgstr ""
+
+#: ui/components/calendar.slint
 msgid "+{n} more"
 msgid_plural "+{n} more"
 msgstr[0] ""
@@ -5845,6 +5944,10 @@ msgid "{0}, dark {1}"
 msgstr ""
 
 #: ui/components/composer-actions.slint
+msgid "Color, as #336699"
+msgstr ""
+
+#: ui/components/composer-actions.slint
 msgid "Improving the text…"
 msgstr ""
 
@@ -5954,7 +6057,7 @@ msgid "No highlight"
 msgstr ""
 
 #: ui/components/composer-actions.slint
-msgid "Remove formatting · Ctrl+\\"
+msgid "Remove formatting · Ctrl+//"
 msgstr ""
 
 #: ui/components/composer-actions.slint
@@ -5974,11 +6077,23 @@ msgid "Align right"
 msgstr ""
 
 #: ui/components/composer-actions.slint
+msgid "Justify"
+msgstr ""
+
+#: ui/components/composer-actions.slint
 msgid "Bulleted list"
 msgstr ""
 
 #: ui/components/composer-actions.slint
 msgid "Numbered list"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Increase indent · Tab"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Decrease indent · Shift+Tab"
 msgstr ""
 
 #: ui/components/composer-actions.slint
@@ -6002,6 +6117,62 @@ msgid "Insert image"
 msgstr ""
 
 #: ui/components/composer-actions.slint
+msgid "Insert table"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "2 × 2 table"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "3 × 3 table"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "4 × 3 table"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "2 × 4 table"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Insert horizontal line"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Insert code block"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Insert special character"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Em dash"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "En dash"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Opening quote"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Closing quote"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Euro sign"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Ellipsis"
+msgstr ""
+
+#: ui/components/composer-actions.slint
 #: ui/components/email-templates.slint
 msgid "Email templates"
 msgstr ""
@@ -6017,20 +6188,20 @@ msgid "Translate"
 msgstr ""
 
 #: ui/components/composer-actions.slint
-msgid "Formatted text"
-msgstr ""
-
-#: ui/components/composer-actions.slint
 #: ui/dialogs/settings-dialog.slint
 msgid "Plain text"
 msgstr ""
 
 #: ui/components/composer-actions.slint
-msgid "Write this message with formatting"
+msgid "HTML"
 msgstr ""
 
 #: ui/components/composer-actions.slint
-msgid "Send this message as plain text only"
+msgid "This message is plain text. Switch to HTML to use formatting."
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "This message is HTML. Switch to plain text to remove formatting."
 msgstr ""
 
 #: ui/components/composer-actions.slint
@@ -6158,6 +6329,10 @@ msgid "Edit HTML"
 msgstr ""
 
 #: ui/components/composer-actions.slint
+msgid "Edit cells"
+msgstr ""
+
+#: ui/components/composer-actions.slint
 msgid ""
 "Screen readers read it in place of the image. Leave it empty if the image is "
 "only decoration."
@@ -6169,6 +6344,14 @@ msgstr ""
 
 #: ui/components/composer-actions.slint
 msgid "Apply"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "Edit table cells"
+msgstr ""
+
+#: ui/components/composer-actions.slint
+msgid "The first line is the size, such as 2x2. Each line after it is one cell."
 msgstr ""
 
 #: ui/components/composer-actions.slint
@@ -6307,6 +6490,18 @@ msgstr ""
 #: ui/dialogs/unsubscribe-dialog.slint
 #: ui/views/mail-reading-pane.slint
 msgid "From"
+msgstr ""
+
+#: ui/components/composer-fields.slint
+msgid "S/MIME: encrypted and digitally signed"
+msgstr ""
+
+#: ui/components/composer-fields.slint
+msgid "S/MIME: encrypted"
+msgstr ""
+
+#: ui/components/composer-fields.slint
+msgid "S/MIME: digitally signed, not encrypted"
 msgstr ""
 
 #: ui/components/composer-fields.slint
@@ -7363,6 +7558,56 @@ msgid "Attachments"
 msgstr ""
 
 #: ui/components/rule-editor.slint
+msgctxt "rule field"
+msgid "Date"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule field"
+msgid "Reply-To"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule field"
+msgid "Importance"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule field"
+msgid "Read"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule field"
+msgid "Starred"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule comparison"
+msgid "yes"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule comparison"
+msgid "no"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule comparison"
+msgid "is before"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule comparison"
+msgid "is after"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgctxt "rule comparison"
+msgid "is on"
+msgstr ""
+
+#: ui/components/rule-editor.slint
 msgctxt "rule comparison"
 msgid "contains"
 msgstr ""
@@ -7467,6 +7712,27 @@ msgid "Show in category"
 msgstr ""
 
 #: ui/components/rule-editor.slint
+msgid "Forward to"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+#: ui/shortcuts.slint
+#: ui/views/mail-list-pane.slint
+#: ui/views/mail-reading-pane.slint
+msgid "Mark as unread"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+#: ui/views/mail-list-pane.slint
+#: ui/views/mail-reading-pane.slint
+msgid "Remove star"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgid "Remove label"
+msgstr ""
+
+#: ui/components/rule-editor.slint
 #: ui/views/files-view.slint
 msgid "Copy to folder"
 msgstr ""
@@ -7532,6 +7798,10 @@ msgid "Label of action {}"
 msgstr ""
 
 #: ui/components/rule-editor.slint
+msgid "Address to forward to"
+msgstr ""
+
+#: ui/components/rule-editor.slint
 msgid "Remove action {}"
 msgstr ""
 
@@ -7568,6 +7838,19 @@ msgstr ""
 
 #: ui/components/rule-editor.slint
 msgid "Add condition"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+#: ui/views/files-view.slint
+msgid "Preview"
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgid "New mail must meet every condition."
+msgstr ""
+
+#: ui/components/rule-editor.slint
+msgid "New mail must meet any condition."
 msgstr ""
 
 #: ui/components/rule-editor.slint
@@ -7913,23 +8196,6 @@ msgid "Add shared mailbox…"
 msgstr ""
 
 #: ui/components/sidebar.slint
-msgid "New version available"
-msgstr ""
-
-#: ui/components/sidebar.slint
-#: ui/dialogs/settings-dialog.slint
-msgid "Version {}"
-msgstr ""
-
-#: ui/components/sidebar.slint
-msgid "Flectar Mail {} is out. Open its release page."
-msgstr ""
-
-#: ui/components/sidebar.slint
-msgid "Hide until the next version"
-msgstr ""
-
-#: ui/components/sidebar.slint
 #: ui/views/mail-list-pane.slint
 msgid "New email"
 msgstr ""
@@ -7991,6 +8257,15 @@ msgstr ""
 #: ui/views/contacts-view.slint
 #: ui/views/files-view.slint
 msgid "Add account"
+msgstr ""
+
+#: ui/components/sidebar.slint
+#: ui/dialogs/feeds-dialog.slint
+msgid "Feeds"
+msgstr ""
+
+#: ui/components/sidebar.slint
+msgid "Manage feeds"
 msgstr ""
 
 #: ui/components/sidebar.slint
@@ -8232,6 +8507,38 @@ msgstr ""
 
 #: ui/components/workspace-layout.slint
 msgid "Oldest first"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Sender, A to Z"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Sender, Z to A"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Subject, A to Z"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Subject, Z to A"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Largest first"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Smallest first"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Unread first"
+msgstr ""
+
+#: ui/components/workspace-layout.slint
+msgid "Read first"
 msgstr ""
 
 #: ui/components/workspace-layout.slint
@@ -9310,6 +9617,46 @@ msgstr ""
 msgid "Import"
 msgstr ""
 
+#: ui/dialogs/feeds-dialog.slint
+msgid ""
+"Each feed is a folder on this device. New entries arrive while Flectar Mail "
+"is open, and reading one marks it read."
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "https://example.com/feed.xml"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "Add feed"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "OPML XML, file path, or URL"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "Choose file"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "Import OPML"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "{} ({})"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+#: ui/dialogs/settings-dialog.slint
+#: ui/views/files-view.slint
+msgid "Refresh"
+msgstr ""
+
+#: ui/dialogs/feeds-dialog.slint
+msgid "Refresh all"
+msgstr ""
+
 #: ui/dialogs/folder-dialog.slint
 msgid "Rename label"
 msgstr ""
@@ -10261,11 +10608,6 @@ msgid "Calculating…"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
-#: ui/views/files-view.slint
-msgid "Refresh"
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
 msgid "Calculating local storage…"
 msgstr ""
 
@@ -10394,6 +10736,16 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 msgid "Show tray icon"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+#: ui/views/onboarding-view.slint
+msgid "Gmail sign-in needs app keys. Add them in Sign-in settings."
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+#: ui/views/onboarding-view.slint
+msgid "Outlook sign-in needs an app key. Add it in Sign-in settings."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -10640,26 +10992,6 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 msgid "New mail notifications"
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "Flectar Mail {} is out."
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "Checking for a new version…"
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "GitHub couldn't be reached. Flectar Mail tries again later."
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "Flectar Mail is up to date."
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "Flectar Mail checks soon after it starts."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -10948,7 +11280,8 @@ msgstr ""
 #: ui/dialogs/settings-dialog.slint
 msgid ""
 "accounts profiles personal work colors providers gmail outlook imap pop3 "
-"jmap caldav carddav mail history server oauth security signatures"
+"jmap caldav carddav mail history server oauth security signatures smime s/"
+"mime certificates"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -11033,10 +11366,6 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 msgid "Withdraw consent…"
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "updates new version release download check"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -11200,6 +11529,14 @@ msgid "Combines incoming messages from every connected account."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
+msgid "Hide All accounts"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Show only the individual accounts in the sidebar."
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
 msgid "Show collapsible date sections in the mail list."
 msgstr ""
 
@@ -11265,6 +11602,18 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 msgid "Off by default to block tracking pixels and minimize memory use."
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Always show remote images"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Addresses and domains you allowed from a message."
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "No saved allowances."
 msgstr ""
 
 #. "utm_source" is part of web addresses; it stays as it is.
@@ -11684,6 +12033,10 @@ msgid "Allow"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
+msgid "Undo last edit"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
 msgid "No rules yet. New mail stays where it arrives."
 msgstr ""
 
@@ -11709,6 +12062,10 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 msgid "On some servers"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid " · and more"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -11746,6 +12103,10 @@ msgstr ""
 msgid ""
 "Flectar Mail empties them while it's open, counting from when mail went into "
 "each folder. Gmail and Outlook.com empty both after 30 days themselves."
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Feeds…"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -11801,6 +12162,10 @@ msgstr ""
 #: ui/dialogs/settings-dialog.slint
 #: ui/views/onboarding-view.slint
 msgid "Cancel sign-in"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Gmail and Outlook sign-in need app keys. Add them in Sign-in settings."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -11886,6 +12251,10 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 msgid "OpenPGP"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
+msgid "S/MIME"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -12366,23 +12735,20 @@ msgid "A native mail client for a calm, private inbox."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
+msgid "Version {}"
+msgstr ""
+
+#: ui/dialogs/settings-dialog.slint
 msgid "Updates"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
-msgid "Flectar Mail looks for new versions once a day."
+msgid ""
+"Checks only when you ask. Flectar Mail does not look for updates on its own."
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
-msgid "Check for new versions"
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "It asks GitHub, without any account or mail details."
-msgstr ""
-
-#: ui/dialogs/settings-dialog.slint
-msgid "Check now"
+msgid "Check for updates"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -12541,7 +12907,7 @@ msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
 #: ui/views/onboarding-view.slint
-msgid "Email address or DOMAIN\\name"
+msgid "Email address or DOMAIN//name"
 msgstr ""
 
 #: ui/dialogs/settings-dialog.slint
@@ -13804,10 +14170,6 @@ msgstr ""
 msgid "Adding…"
 msgstr ""
 
-#: ui/shared-mailboxes.slint
-msgid "Add"
-msgstr ""
-
 #: ui/shortcuts.slint
 msgid "Compose a new message"
 msgstr ""
@@ -13823,12 +14185,6 @@ msgstr ""
 
 #: ui/shortcuts.slint
 msgid "Star or remove star"
-msgstr ""
-
-#: ui/shortcuts.slint
-#: ui/views/mail-list-pane.slint
-#: ui/views/mail-reading-pane.slint
-msgid "Mark as unread"
 msgstr ""
 
 #: ui/shortcuts.slint
@@ -14447,10 +14803,6 @@ msgid "Open folder"
 msgstr ""
 
 #: ui/views/files-view.slint
-msgid "Preview"
-msgstr ""
-
-#: ui/views/files-view.slint
 msgid "Details"
 msgstr ""
 
@@ -14891,8 +15243,7 @@ msgid "Snooze…"
 msgstr ""
 
 #: ui/views/mail-list-pane.slint
-#: ui/views/mail-reading-pane.slint
-msgid "Remove star"
+msgid "Labels…"
 msgstr ""
 
 #. Read out first for an unread message, as its dot comes first in the row.
@@ -15046,6 +15397,10 @@ msgid "Decrypt / verify OpenPGP"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint
+msgid "Decrypt / verify S/MIME"
+msgstr ""
+
+#: ui/views/mail-reading-pane.slint
 msgid "Print message"
 msgstr ""
 
@@ -15186,11 +15541,19 @@ msgid "Reload message"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint
-msgid "Remote images were blocked to protect your privacy."
+msgid "Show images?"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint
-msgid "Load images"
+msgid "This message only"
+msgstr ""
+
+#: ui/views/mail-reading-pane.slint
+msgid "Always from this address"
+msgstr ""
+
+#: ui/views/mail-reading-pane.slint
+msgid "Always from this domain"
 msgstr ""
 
 #: ui/views/mail-reading-pane.slint

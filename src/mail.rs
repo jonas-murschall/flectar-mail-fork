@@ -2132,6 +2132,35 @@ impl CoreMailSource {
             .await
     }
 
+    pub async fn allow_remote_images_for(&self, address: Option<String>, domain: Option<String>) -> Result<(), String> {
+        self.update_settings(move |settings| {
+            if let Some(address) = address {
+                let address = address.trim().to_ascii_lowercase();
+                if !address.is_empty() && !settings.remote_image_addresses.iter().any(|item| item == &address) {
+                    settings.remote_image_addresses.push(address);
+                }
+            }
+            if let Some(domain) = domain {
+                let domain = domain.trim().to_ascii_lowercase();
+                if !domain.is_empty() && !settings.remote_image_domains.iter().any(|item| item == &domain) {
+                    settings.remote_image_domains.push(domain);
+                }
+            }
+        })
+        .await
+    }
+
+    pub async fn remove_remote_image_allowance(&self, entry: String) -> Result<(), String> {
+        self.update_settings(move |settings| {
+            if let Some(address) = entry.strip_prefix("address:") {
+                settings.remote_image_addresses.retain(|item| item != address);
+            } else if let Some(domain) = entry.strip_prefix("domain:") {
+                settings.remote_image_domains.retain(|item| item != domain);
+            }
+        })
+        .await
+    }
+
     pub async fn load_accounts(&self) -> Result<Vec<Account>, String> {
         self.core
             .list_accounts()
@@ -2743,6 +2772,13 @@ impl CoreMailSource {
     pub async fn set_group_mail_by_date(&self, enabled: bool) -> Result<(), String> {
         self.core
             .set_group_mail_by_date(enabled)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn set_hide_unified_inbox(&self, hidden: bool) -> Result<(), String> {
+        self.core
+            .set_hide_unified_inbox(hidden)
             .await
             .map_err(|error| error.to_string())
     }

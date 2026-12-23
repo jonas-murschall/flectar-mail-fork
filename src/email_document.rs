@@ -143,10 +143,12 @@ impl TokenSink for Sink {
                         {
                             s.excessive = true;
                         }
-                        if (name.as_str() == "img"
-                            && attr.name.local.as_str() == "src"
-                            && is_remote(value))
-                            || (attr.name.local.as_str() == "style" && css_remote(value))
+                        let attr_name = attr.name.local.as_str();
+                        if ((name.as_str() == "img" || name.as_str() == "source")
+                            && matches!(attr_name, "src" | "srcset")
+                            && (is_remote(value) || srcset_remote(value)))
+                            || (matches!(attr_name, "background" | "poster") && is_remote(value))
+                            || (attr_name == "style" && css_remote(value))
                         {
                             s.remote = true;
                         }
@@ -319,6 +321,10 @@ fn readable_fallback(text: &str) -> String {
 /// Whether `value` is a web address, read the way URL parsers read it: they
 /// skip spaces and control characters before it and drop tabs and line
 /// breaks anywhere in it.
+fn srcset_remote(value: &str) -> bool {
+    value.split(',').any(|candidate| is_remote(candidate.trim()))
+}
+
 fn is_remote(value: &str) -> bool {
     let start: String = value
         .chars()
@@ -768,6 +774,13 @@ mod tests {
         );
         let remote = scan(&html, false, false);
         assert!(remote.remote);
+        assert!(has_remote_images(
+            "<img srcset=\"https://example.test/a.png 1x, cid:logo 2x\">"
+        ));
+        assert!(has_remote_images(
+            "<table background=\"https://example.test/bg.png\"><tr><td>x</td></tr></table>"
+        ));
+        assert!(!has_remote_images("<img src=\"cid:logo\"><img src=\"data:image/png;base64,AA\">"));
         assert_eq!(remote.text.capacity(), 0);
         let export = scan(&html, true, false);
         assert!(export.export.contains("é"));

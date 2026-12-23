@@ -165,6 +165,7 @@ mod saved_searches;
 mod sender_picker;
 mod server_search;
 mod settings_controller;
+pub mod updates;
 mod shared_mailboxes;
 mod shortcuts;
 #[cfg(feature = "remote-content")]
@@ -820,6 +821,8 @@ struct InboxState {
     /// Always visible for `connected_accounts`; write through
     /// [`InboxState::set_scope`] and [`InboxState::set_connected_accounts`].
     scope: Scope,
+    /// The sidebar leaves out All accounts and lists each account on its own.
+    hide_unified_inbox: bool,
     query: String,
     search_filter: String,
     inbox_count: usize,
@@ -879,6 +882,8 @@ struct InboxState {
     profile_avatar_tx: UiSender<ProfileAvatarUpdate>,
     remote_images_enabled: bool,
     remote_images_override_id: Option<i32>,
+    remote_image_addresses: Vec<String>,
+    remote_image_domains: Vec<String>,
     /// When an opened unread message counts as read.
     mark_read: flectar_mail_core::models::MarkRead,
     /// Whether the mail list shows conversations or each message on its own.
@@ -1180,6 +1185,78 @@ fn resolve_mail_drop(
             .map(|(target, destination)| (item.message_id, target, destination))
         })
         .collect()
+}
+
+fn allow_selected_remote_images(
+    app_weak: &slint::Weak<AppWindow>,
+    state: &Rc<RefCell<InboxState>>,
+    runtime: &tokio::runtime::Handle,
+    domain: bool,
+) {
+    let Some(app) = app_weak.upgrade() else {
+        return;
+    };
+    if !cfg!(feature = "remote-content") {
+        app.set_render_status(UiMessage::plain("Remote-image loading is disabled."));
+        return;
+    }
+    let (core, address, sender_domain) = {
+        let state = state.borrow();
+        let Some(message) = state
+            .selected_id
+            .and_then(|id| state.messages.iter().find(|message| message.id == id))
+        else {
+            return;
+        };
+        (
+            state.core.clone(),
+            message.address.clone(),
+            message.domain.clone(),
+        )
+    };
+    let Some(core) = core else {
+        return;
+    };
+    let saved = if domain {
+        runtime.block_on(core.allow_remote_images_for(None, Some(sender_domain.clone())))
+    } else {
+        runtime.block_on(core.allow_remote_images_for(Some(address.clone()), None))
+    };
+    if let Err(error) = saved {
+        app.set_render_status(UiMessage::detail(
+            "Could not save the image setting: {}",
+            error,
+        ));
+        return;
+    }
+    {
+        let mut state = state.borrow_mut();
+        if domain {
+            let domain = sender_domain.to_ascii_lowercase();
+            if !state.remote_image_domains.iter().any(|item| item == &domain) {
+                state.remote_image_domains.push(domain);
+            }
+        } else {
+            let address = address.to_ascii_lowercase();
+            if !state
+                .remote_image_addresses
+                .iter()
+                .any(|item| item == &address)
+            {
+                state.remote_image_addresses.push(address);
+            }
+        }
+        state.email_renderer.borrow_mut().loaded_key = None;
+    }
+    if let Ok(settings) = runtime.block_on(core.load_settings()) {
+        app.set_remote_image_allowances(startup::remote_image_allowance_rows(&settings));
+    }
+    if let Err(error) = render_current(&app, state, runtime) {
+        app.set_render_status(UiMessage::detail(
+            "Could not load message images: {}",
+            error,
+        ));
+    }
 }
 
 /// Move the mail of `rows`, which `from` shows, to the mailbox chosen in a
@@ -1488,6 +1565,7 @@ impl InboxState {
             mail_list_entries: Rc::new(VecModel::default()),
             mail_groups: MailGroupState::default(),
             scope: Scope::UNIFIED_INBOX,
+            hide_unified_inbox: false,
             query: String::new(),
             search_filter: "All mail".to_owned(),
             page: 1,
@@ -1528,6 +1606,8 @@ impl InboxState {
             profile_avatar_tx,
             remote_images_enabled,
             remote_images_override_id: None,
+            remote_image_addresses: Vec::new(),
+            remote_image_domains: Vec::new(),
             mark_read: flectar_mail_core::models::MarkRead::Immediately,
             grouping: MailGrouping::Conversations,
             changing_send: false,
@@ -1572,6 +1652,22 @@ impl InboxState {
                 .profile_accounts
                 .as_ref()
                 .is_none_or(|accounts| accounts.binary_search(&account_id).is_ok())
+    }
+
+    /// Remote images load for this sender when the global switch, this
+    /// message, the address, or the domain allows them.
+    fn remote_images_allowed_for(&self, message_id: Option<i32>, address: &str, domain: &str) -> bool {
+        let address = address.trim().to_ascii_lowercase();
+        let domain = domain.trim().to_ascii_lowercase();
+        self.remote_images_enabled
+            || message_id.is_some_and(|id| self.remote_images_override_id == Some(id))
+            || (!address.is_empty()
+                && self
+                    .remote_image_addresses
+                    .iter()
+                    .any(|item| item == &address))
+            || (!domain.is_empty()
+                && self.remote_image_domains.iter().any(|item| item == &domain))
     }
 
     /// The connected accounts the mail view shows.
@@ -7037,6 +7133,53 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
                 error,
             ));
         }
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_sender_images = Rc::clone(&state);
+    let runtime_for_sender_images = runtime.clone();
+    app.on_allow_remote_images_for_sender(move || {
+        allow_selected_remote_images(
+            &app_weak,
+            &state_for_sender_images,
+            &runtime_for_sender_images,
+            false,
+        );
+    });
+    let app_weak = app.as_weak();
+    let state_for_domain_images = Rc::clone(&state);
+    let runtime_for_domain_images = runtime.clone();
+    app.on_allow_remote_images_for_domain(move || {
+        allow_selected_remote_images(
+            &app_weak,
+            &state_for_domain_images,
+            &runtime_for_domain_images,
+            true,
+        );
+    });
+    let app_weak = app.as_weak();
+    let state_for_remove_images = Rc::clone(&state);
+    let runtime_for_remove_images = runtime.clone();
+    app.on_remove_remote_image_allowance(move |entry| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        let Some(core) = state_for_remove_images.borrow().core.clone() else {
+            return;
+        };
+        if runtime_for_remove_images
+            .block_on(core.remove_remote_image_allowance(entry.to_string()))
+            .is_err()
+        {
+            return;
+        }
+        if let Ok(settings) = runtime_for_remove_images.block_on(core.load_settings()) {
+            let mut state = state_for_remove_images.borrow_mut();
+            state.remote_image_addresses = settings.remote_image_addresses.clone();
+            state.remote_image_domains = settings.remote_image_domains.clone();
+            app.set_remote_image_allowances(startup::remote_image_allowance_rows(&settings));
+        }
+        let _ = render_current(&app, &state_for_remove_images, &runtime_for_remove_images);
     });
 
     // Sync is network-bound and may take many seconds. Run it (including the

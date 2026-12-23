@@ -213,6 +213,8 @@ impl LayoutBlock {
         // An empty table still shows, even when its cells hold no text yet.
         if crate::compose_paste::styled_text(&html, &CharacterStyle::default()).is_none()
             && !html.contains("<table")
+            && !html.contains("<hr")
+            && !html.contains("<pre")
         {
             return None;
         }
@@ -1761,6 +1763,9 @@ impl RichComposeDocument {
                     return self.insert_table(rows, columns);
                 }
             }
+            Some(("char", value)) if !value.is_empty() && !value.contains(['\n', '\r']) => {
+                return self.insert_text(value);
+            }
             Some(("image-size", value)) => {
                 if let Some(size) = ImageSize::from_name(value) {
                     self.edit_images(start, end, |image| {
@@ -1819,6 +1824,8 @@ impl RichComposeDocument {
                 "bullet" => return self.toggle_block(BlockKind::Bullet, start, end),
                 "number" => return self.toggle_block(BlockKind::Number, start, end),
                 "quote" => return self.toggle_block(BlockKind::Quote, start, end),
+                "rule" => return self.insert_layout("<hr>"),
+                "pre" => return self.insert_code_block(start, end),
                 "indent" => self.change_indent(start, end, 1),
                 "outdent" => self.change_indent(start, end, -1),
                 _ => {}
@@ -2337,8 +2344,12 @@ impl RichComposeDocument {
     /// Puts a simple table of `rows` by `columns` empty cells at the caret, as one layout
     /// block other mail apps show as a table.
     fn insert_table(&mut self, rows: u8, columns: u8) -> ComposeSelection {
-        let html = table_html(rows, columns, &[]);
-        let Some(block) = LayoutBlock::new(&html) else {
+        self.insert_layout(&table_html(rows, columns, &[]))
+    }
+
+    /// Puts `html` at the caret as one layout block other mail apps show as written.
+    fn insert_layout(&mut self, html: &str) -> ComposeSelection {
+        let Some(block) = LayoutBlock::new(html) else {
             return self.selection();
         };
         let anchor = valid_offset(&self.text, self.selection.0);
@@ -2348,6 +2359,27 @@ impl RichComposeDocument {
         let caret = start + text.len();
         self.replace_runs(start..end, &text, &runs, caret);
         self.update_selection(to_i32(start), to_i32(caret))
+    }
+
+    /// Turns the selection into a `<pre>` block, or inserts an empty one at the caret.
+    fn insert_code_block(&mut self, start: usize, end: usize) -> ComposeSelection {
+        let mut html = String::from(
+            "<pre style=\"font-family:monospace;white-space:pre-wrap;margin:0\">",
+        );
+        if start == end {
+            html.push_str("&nbsp;");
+        } else {
+            for character in self.text[start..end].chars() {
+                if character == '\n' {
+                    html.push('\n');
+                } else if character != OBJECT_PLACEHOLDER {
+                    append_html_char(&mut html, character);
+                }
+            }
+        }
+        html.push_str("</pre>");
+        self.selection = (to_i32(start), to_i32(end));
+        self.insert_layout(&html)
     }
 
     /// Gives every character of the paragraphs from `range.start` to `range.end` its
@@ -7360,5 +7392,22 @@ mod tests {
         let filled = document.body_html().unwrap();
         assert!(filled.contains("Name"), "{filled}");
         assert!(filled.contains("Amount"), "{filled}");
+
+        document.load("Hello", 0, 5);
+        document.format("rule", "Hello", 5, 5);
+        let rule = document.body_html().unwrap();
+        assert!(rule.contains("<hr"), "{rule}");
+
+        document.load("let x = 1;", 0, 10);
+        document.format("pre", "let x = 1;", 0, 10);
+        let code = document.body_html().unwrap();
+        assert!(code.contains("<pre"), "{code}");
+        assert!(code.contains("let x = 1;"), "{code}");
+
+        document.load("", 0, 0);
+        document.format("char:—", "", 0, 0);
+        assert_eq!(document.text(), "—");
+        let dash = document.body_html().unwrap();
+        assert!(dash.contains('—'), "{dash}");
     }
 }

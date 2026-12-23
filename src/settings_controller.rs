@@ -57,6 +57,58 @@ pub(super) fn register_settings_preference_callbacks(
     runtime: &tokio::runtime::Handle,
 ) {
     let app_weak = app.as_weak();
+    let runtime_for_updates = runtime.clone();
+    app.on_check_for_updates(move || {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        if app.get_update_busy() {
+            return;
+        }
+        app.set_update_busy(true);
+        app.set_update_status("Checking for updates…".into());
+        let app_weak = app.as_weak();
+        runtime_for_updates.spawn(async move {
+            let result = crate::updates::check().await;
+            let outcome = match result {
+                Ok(crate::updates::UpdateCheck::Current) => {
+                    Ok("Flectar Mail is up to date.".to_string())
+                }
+                Ok(crate::updates::UpdateCheck::Available(manifest)) => {
+                    match crate::updates::download_package(&manifest).await {
+                        Ok(package) => crate::updates::start_install(&package)
+                            .map(|()| format!("Installing version {}…", manifest.version)),
+                        Err(error) => Err(error),
+                    }
+                }
+                Err(error) => Err(error),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(app) = app_weak.upgrade() else {
+                    return;
+                };
+                match outcome {
+                    Ok(message) => {
+                        let installing = message.starts_with("Installing");
+                        app.set_update_status(message.into());
+                        if installing {
+                            let _ = slint::quit_event_loop();
+                        } else {
+                            app.set_update_busy(false);
+                        }
+                    }
+                    Err(error) => {
+                        app.set_update_busy(false);
+                        app.set_update_status(
+                            format!("Could not check for updates: {error}").into(),
+                        );
+                    }
+                }
+            });
+        });
+    });
+
+    let app_weak = app.as_weak();
     let state_for_notifications = Rc::clone(state);
     let runtime_for_notifications = runtime.clone();
     app.on_save_notification_settings(move |enabled, sound, scope| {
@@ -1119,6 +1171,56 @@ pub(super) fn register_settings_preference_callbacks(
                 refresh_rows_only(&app, &state_for_date_groups, &runtime_for_date_groups);
                 app.set_sync_status(UiMessage::detail(
                     "Could not save mail grouping preference: {}",
+                    error,
+                ));
+            }
+        }
+    });
+
+    let app_weak = app.as_weak();
+    let state_for_unified = Rc::clone(state);
+    let runtime_for_unified = runtime.clone();
+    app.on_save_hide_unified_inbox(move |hidden| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        state_for_unified.borrow_mut().hide_unified_inbox = hidden;
+        if hidden {
+            let account = state_for_unified
+                .borrow()
+                .mail_accounts()
+                .first()
+                .map(|account| account.id);
+            let scope = state_for_unified.borrow().scope;
+            if let (Some(account_id), Scope::Unified(mailbox)) = (account, scope) {
+                app.invoke_select_scope(
+                    Scope::Account {
+                        account_id,
+                        mailbox,
+                    }
+                    .to_string()
+                    .into(),
+                );
+            } else {
+                refresh_sidebar(&state_for_unified);
+            }
+        } else {
+            refresh_sidebar(&state_for_unified);
+        }
+        let Some(core) = state_for_unified.borrow().core.clone() else {
+            app.set_sync_status(UiMessage::plain(
+                "The All accounts setting is active for this session.",
+            ));
+            return;
+        };
+        match runtime_for_unified.block_on(core.set_hide_unified_inbox(hidden)) {
+            Ok(()) => app.set_sync_status(UiMessage::plain("All accounts setting saved.")),
+            Err(error) => {
+                app.set_hide_unified_inbox(!hidden);
+                state_for_unified.borrow_mut().hide_unified_inbox = !hidden;
+                refresh_sidebar(&state_for_unified);
+                app.set_sync_status(UiMessage::detail(
+                    "Could not save the All accounts setting: {}",
                     error,
                 ));
             }
