@@ -991,6 +991,10 @@ Ctrl+Shift+E, Ctrl+Shift+R and Ctrl+Shift+J align paragraphs left, center,
 right and justified, Tab and Shift+Tab indent and outdent, and Ctrl+\\ removes
 formatting (Command instead of Ctrl on a Mac). **Insert table** puts in a
 simple bordered table, and **Edit cells** on a selected table changes its text.
+**Insert horizontal line** puts in a rule other mail apps show as a line.
+**Insert code block** turns the selection into a preformatted block, and
+**Insert special character** adds an em dash, en dash, quotation marks, the
+euro sign or an ellipsis.
 The switch at the end of the toolbar says **HTML** or **Plain text**. Plain
 text removes formatting, and undo restores it.
 

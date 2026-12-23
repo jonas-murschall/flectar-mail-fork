@@ -14705,6 +14705,16 @@ impl Core {
             .await
     }
 
+    pub async fn set_hide_unified_inbox(&self, hidden: bool) -> Result<()> {
+        self.db
+            .write(move |conn| {
+                let mut settings = repo::settings::get(conn)?;
+                settings.hide_unified_inbox = hidden;
+                repo::settings::set(conn, &settings)
+            })
+            .await
+    }
+
     pub async fn set_time_format(&self, format: TimeFormat) -> Result<()> {
         self.db
             .write(move |conn| {

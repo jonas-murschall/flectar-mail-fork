@@ -1314,6 +1314,7 @@ export component AppWindow inherits Window {
     callback save_conversation_view(bool);
     callback save_keep_messages_open(bool);
     callback save_group_mail_by_date(bool);
+    callback save_hide_unified_inbox(bool);
     callback choose_download_directory();
     callback clear_download_directory();
     // Save a profile's name and color, with the checked `profile_members`
@@ -1398,9 +1399,13 @@ export component AppWindow inherits Window {
     callback load_storage_usage();
     callback cancel_storage_usage();
     callback open_email_link(string);
+    callback check-for-updates();
     callback report_rendering_issue();
     callback set-remote-images(bool);
     callback load-remote-images-for-message();
+    callback allow-remote-images-for-sender();
+    callback allow-remote-images-for-domain();
+    callback remove-remote-image-allowance(string);
     callback calendar-navigate(string, int);
     callback calendar-select-date(string);
     // Check every calendar with its server now, as a pull on a phone asks.
@@ -1772,6 +1777,8 @@ export component AppWindow inherits Window {
     // Whose spell checker this platform uses: "hunspell", "windows" or "macos".
     in property <string> spelling_system: "";
     in-out property <bool> group_mail_by_date: true;
+    in-out property <bool> hide_unified_inbox: false;
+    in property <[string]> remote-image-allowances: [];
     // Group replies into conversations; off lists each message on its own.
     in-out property <bool> conversation_view: true;
     // Messages opened in a conversation stay open together (#435).
@@ -1923,6 +1930,8 @@ export component AppWindow inherits Window {
     in property <bool> print_supported: true;
     in property <bool> document_apis_supported: true;
     in property <string> app-version: "";
+    in property <string> update-status: "";
+    in property <bool> update-busy: false;
     // The host switches this to the UI language's translation of the policy.
     in property <string> privacy-policy-url: "https://flectar.com/mail/privacy/";
 
@@ -2652,6 +2661,8 @@ export component AppWindow inherits Window {
             open_compose => { root.open_compose(""); }
             report_rendering_issue => { root.report_rendering_issue(); }
             load-remote-images-for-message => { root.load-remote-images-for-message(); }
+            allow-remote-images-for-sender => { root.allow-remote-images-for-sender(); }
+            allow-remote-images-for-domain => { root.allow-remote-images-for-domain(); }
         }
         }
 
@@ -2945,6 +2956,9 @@ export component AppWindow inherits Window {
             oauth_settings_saving: root.oauth_settings_saving;
             sync_status: root.sync_status;
             app-version: root.app-version;
+            update-status: root.update-status;
+            update-busy: root.update-busy;
+            check-for-updates => { root.check-for-updates(); }
             privacy-policy-url: root.privacy-policy-url;
             storage_loading: root.storage_loading;
             storage_loaded: root.storage_loaded;
@@ -2986,6 +3000,9 @@ export component AppWindow inherits Window {
             spelling_installed: root.spelling_installed;
             spelling_system: root.spelling_system;
             group_mail_by_date <=> root.group_mail_by_date;
+            hide_unified_inbox <=> root.hide_unified_inbox;
+            remote-image-allowances: root.remote-image-allowances;
+            remove-remote-image-allowance(entry) => { root.remove-remote-image-allowance(entry); }
             conversation_view <=> root.conversation_view;
             keep_messages_open <=> root.keep_messages_open;
             show_account_markers <=> root.show_account_markers;
@@ -3141,6 +3158,7 @@ export component AppWindow inherits Window {
             save_message_view(choice) => { root.save_message_view(choice); }
             save_plain_text_fixed_width(on) => { root.save_plain_text_fixed_width(on); }
             save_group_mail_by_date(enabled) => { root.save_group_mail_by_date(enabled); }
+            save_hide_unified_inbox(hidden) => { root.save_hide_unified_inbox(hidden); }
             save_conversation_view(enabled) => { root.save_conversation_view(enabled); }
             save_keep_messages_open(enabled) => { root.save_keep_messages_open(enabled); }
             save_contact_discovery_settings(outgoing, incoming, all-accounts, suggest) => {

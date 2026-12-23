@@ -12,6 +12,7 @@ use crate::{
     mail::{self, CoreMailSource, MailCursor, MailMessage, MailboxEntry},
     mail_scope::Scope,
     mail_view_model::{refresh_list_metadata, refresh_rows_only},
+    sidebar_model::refresh_sidebar,
     startup_metrics::StartupMetrics,
     theme::CustomPalette,
     ui_dispatch::UiWake,
@@ -26,7 +27,7 @@ use flectar_mail_core::{
     },
 };
 use serde::{Deserialize, Serialize};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -1168,6 +1169,7 @@ pub(crate) fn apply_presentation(app: &AppWindow, settings: &Settings, change: S
     app.set_show_avatars(settings.show_avatars);
     crate::apply_list_rows(app, settings);
     app.set_group_mail_by_date(settings.group_mail_by_date);
+    app.set_hide_unified_inbox(settings.hide_unified_inbox);
     app.set_show_tabs(settings.show_tabs);
     app.set_conversation_view(settings.conversation_view);
     app.set_show_account_markers(settings.show_account_badges);
@@ -1200,6 +1202,17 @@ pub(crate) fn apply_look(app: &AppWindow, settings: &Settings, change: SettingsC
 /// backup restore or a data reset, and after another device changed the
 /// synced ones. Every saved choice the window shows applies here, the way
 /// its own setting applies it, so none of the four misses one (#794).
+pub(crate) fn remote_image_allowance_rows(settings: &Settings) -> ModelRc<slint::SharedString> {
+    let mut rows = Vec::new();
+    for address in &settings.remote_image_addresses {
+        rows.push(format!("address:{address}").into());
+    }
+    for domain in &settings.remote_image_domains {
+        rows.push(format!("domain:{domain}").into());
+    }
+    ModelRc::new(VecModel::from(rows))
+}
+
 pub(crate) fn apply_settings(
     app: &AppWindow,
     state: &Rc<RefCell<InboxState>>,
@@ -1244,6 +1257,24 @@ pub(crate) fn apply_settings(
 
     crate::sidebar_views::apply(app, state, &settings.sidebar_views);
     state.borrow_mut().mark_read = settings.mark_read;
+    state.borrow_mut().remote_image_addresses = settings.remote_image_addresses.clone();
+    state.borrow_mut().remote_image_domains = settings.remote_image_domains.clone();
+    app.set_remote_image_allowances(remote_image_allowance_rows(settings));
+    state.borrow_mut().hide_unified_inbox = settings.hide_unified_inbox;
+    if settings.hide_unified_inbox {
+        let account_id = state
+            .borrow()
+            .mail_accounts()
+            .first()
+            .map(|account| account.id);
+        if let (Some(account_id), Scope::Unified(mailbox)) = (account_id, state.borrow().scope) {
+            state.borrow_mut().set_scope(Scope::Account {
+                account_id,
+                mailbox,
+            });
+        }
+    }
+    refresh_sidebar(state);
     if regroup_by_date {
         state.borrow_mut().mail_groups.clear();
         refresh_rows_only(app, state, runtime);

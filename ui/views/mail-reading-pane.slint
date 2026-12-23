@@ -1050,6 +1050,8 @@ export component MailReadingPane inherits FocusScope {
     callback email-key-event(string, bool, bool, bool, bool, bool, bool);
     callback select-email-text();
     callback load-remote-images-for-message();
+    callback allow-remote-images-for-sender();
+    callback allow-remote-images-for-domain();
 
     public function focus-content() {
         if root.source_mode { source-editor.focus(); }
@@ -2366,10 +2368,22 @@ export component MailReadingPane inherits FocusScope {
                                                         y: self.inline ? 2px : 8px;
                                                         width: max(0px, parent.width - 14px);
                                                         compact: root.compact;
-                                                        text: @tr("Remote images were blocked to protect your privacy.");
+                                                        text: @tr("Show images?");
                                                         text-color: root.secondary-text;
-                                                        buttons: [{ id: "load", title: @tr("Load images") }];
-                                                        activated(id) => { root.load-remote-images-for-message(); }
+                                                        buttons: [
+                                                            { id: "load", title: @tr("This message only") },
+                                                            { id: "address", title: @tr("Always from this address") },
+                                                            { id: "domain", title: @tr("Always from this domain") },
+                                                        ];
+                                                        activated(id) => {
+                                                            if (id == "address") {
+                                                                root.allow-remote-images-for-sender();
+                                                            } else if (id == "domain") {
+                                                                root.allow-remote-images-for-domain();
+                                                            } else {
+                                                                root.load-remote-images-for-message();
+                                                            }
+                                                        }
                                                     }
                                                 }
 

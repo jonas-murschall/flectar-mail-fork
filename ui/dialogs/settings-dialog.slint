@@ -539,6 +539,8 @@ export component SettingsDialog inherits Rectangle {
     in property <bool> oauth_settings_saving: false;
     in property <string> sync_status: "";
     in property <string> app-version: "";
+    in property <string> update-status: "";
+    in property <bool> update-busy: false;
     in property <string> privacy-policy-url;
     in property <bool> storage_loading: false;
     in property <bool> storage_loaded: false;
@@ -591,6 +593,8 @@ export component SettingsDialog inherits Rectangle {
     in property <bool> spelling_installed: false;
     in property <string> spelling_system: "";
     in-out property <bool> group_mail_by_date: true;
+    in-out property <bool> hide_unified_inbox: false;
+    in property <[string]> remote-image-allowances: [];
     in-out property <bool> conversation_view: true;
     in-out property <bool> keep_messages_open: false;
     in-out property <bool> show_account_markers: false;
@@ -770,6 +774,9 @@ export component SettingsDialog inherits Rectangle {
     callback save_show_tabs(bool);
     callback save_spelling_enabled(bool);
     callback save_group_mail_by_date(bool);
+    callback save_hide_unified_inbox(bool);
+    callback check-for-updates();
+    callback remove-remote-image-allowance(string);
     callback save_conversation_view(bool);
     callback save_keep_messages_open(bool);
     callback choose_download_directory();
@@ -2292,6 +2299,19 @@ export component SettingsDialog inherits Rectangle {
                                         Rectangle { height: SettingsMetrics.row-line-width; background: root.border-subtle; }
                                         SettingsSwitchRow {
                                             compact: root.compact;
+                                            title: @tr("Hide All accounts");
+                                            description: @tr("Show only the individual accounts in the sidebar.");
+                                            checked: root.hide_unified_inbox;
+                                            title-color: root.body-text;
+                                            description-color: root.faint-text;
+                                            toggled(checked) => {
+                                                root.hide_unified_inbox = checked;
+                                                root.save_hide_unified_inbox(checked);
+                                            }
+                                        }
+                                        Rectangle { height: SettingsMetrics.row-line-width; background: root.border-subtle; }
+                                        SettingsSwitchRow {
+                                            compact: root.compact;
                                             title: @tr("Group messages by date");
                                             description: @tr("Show collapsible date sections in the mail list.");
                                             checked: root.group_mail_by_date;
@@ -2434,6 +2454,30 @@ export component SettingsDialog inherits Rectangle {
                                             enabled: root.remote-images-available;
                                             checked: root.remote-images-enabled;
                                             toggled => { root.set-remote-images(self.checked); }
+                                        }
+                                    }
+                                }
+
+                                if root.general-card-shown(7) : CardSurface {
+                                    height: self.preferred-height;
+                                    fill: root.surface;
+                                    edge: root.border-subtle;
+                                    VerticalBox {
+                                        padding-top: 18px;
+                                        padding-right: 20px;
+                                        padding-bottom: 18px;
+                                        padding-left: 20px;
+                                        spacing: 7px;
+                                        Text { text: @tr("Always show remote images"); color: SettingsMetrics.accent-headings ? AppTheme.accent : root.heading; font-size: TypeScale.subtitle; font-weight: SettingsMetrics.heading-weight; wrap: word-wrap; }
+                                        Text { text: @tr("Addresses and domains you allowed from a message."); color: root.faint-text; font-size: TypeScale.secondary; wrap: word-wrap; }
+                                        if root.remote-image-allowances.length == 0 : Text { text: @tr("No saved allowances."); color: root.faint-text; font-size: TypeScale.secondary; }
+                                        for entry in root.remote-image-allowances : HorizontalBox {
+                                            spacing: 8px;
+                                            Text { horizontal-stretch: 1; text: entry; color: root.body-text; font-size: TypeScale.body; vertical-alignment: center; overflow: elide; }
+                                            Button {
+                                                text: @tr("Remove");
+                                                clicked => { root.remove-remote-image-allowance(entry); }
+                                            }
                                         }
                                     }
                                 }
@@ -5145,6 +5189,31 @@ export component SettingsDialog inherits Rectangle {
                                     font-size: TypeScale.caption;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
+                                }
+                            }
+
+                            SettingsCard {
+                                title: @tr("Updates");
+                                description: @tr("Checks only when you ask. Flectar Mail does not look for updates on its own.");
+                                surface: root.surface;
+                                card-border-color: root.border-subtle;
+                                heading: root.heading;
+                                secondary-text: root.faint-text;
+                            }
+                            HorizontalBox {
+                                spacing: 12px;
+                                Button {
+                                    text: @tr("Check for updates");
+                                    enabled: !root.update-busy;
+                                    clicked => { root.check-for-updates(); }
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.update-status;
+                                    color: root.secondary-text;
+                                    font-size: TypeScale.secondary;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
                                 }
                             }
 

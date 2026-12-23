@@ -585,7 +585,8 @@ fn render(windows: &Windows, reader: &WindowReader) {
             &host,
             state.favicon_icons.get(&shown.domain),
         );
-        let allow_remote = state.remote_images_enabled || reader.remote_images.get();
+        let allow_remote = reader.remote_images.get()
+            || state.remote_images_allowed_for(Some(shown.id), &shown.address, &shown.domain);
         (shown, sent_here, allow_remote)
     };
     reader
@@ -843,6 +844,8 @@ fn connect(windows: &Rc<Windows>, app: &AppWindow, reader: &Rc<WindowReader>) {
         }
     });
     window.on_load_remote_images_for_message(move || load_remote_images(id));
+    window.on_allow_remote_images_for_sender(move || allow_remote_images(id, false));
+    window.on_allow_remote_images_for_domain(move || allow_remote_images(id, true));
     window.on_request_close(move || close(id));
     window.window().on_close_requested(move || {
         close(id);
@@ -1149,6 +1152,52 @@ fn open_in_browser(id: u64) {
 
 /// "Load images" on the window's message: remote images show in this
 /// conversation here, as they do in the main window for its selection.
+fn allow_remote_images(id: u64, domain: bool) {
+    let (Some(windows), Some(reader)) = (registry(), find(id)) else {
+        return;
+    };
+    let messages = reader.messages.borrow();
+    let index = reader.selected.get().min(messages.len().saturating_sub(1));
+    let Some(message) = messages.get(index) else {
+        return;
+    };
+    let address = message.address.clone();
+    let sender_domain = message.domain.clone();
+    drop(messages);
+    let Some(core) = windows.state.borrow().core.clone() else {
+        return;
+    };
+    let saved = windows.runtime.block_on(if domain {
+        core.allow_remote_images_for(None, Some(sender_domain.clone()))
+    } else {
+        core.allow_remote_images_for(Some(address.clone()), None)
+    });
+    if saved.is_err() {
+        return;
+    }
+    {
+        let mut state = windows.state.borrow_mut();
+        if domain {
+            let domain = sender_domain.to_ascii_lowercase();
+            if !state.remote_image_domains.iter().any(|item| item == &domain) {
+                state.remote_image_domains.push(domain);
+            }
+        } else {
+            let address = address.to_ascii_lowercase();
+            if !state.remote_image_addresses.iter().any(|item| item == &address) {
+                state.remote_image_addresses.push(address);
+            }
+        }
+    }
+    if let Some(app) = windows.app.upgrade()
+        && let Ok(settings) = windows.runtime.block_on(core.load_settings())
+    {
+        app.set_remote_image_allowances(crate::startup::remote_image_allowance_rows(&settings));
+    }
+    reader.renderer.borrow_mut().loaded_key = None;
+    render(&windows, &reader);
+}
+
 fn load_remote_images(id: u64) {
     let (Some(windows), Some(reader)) = (registry(), find(id)) else {
         return;

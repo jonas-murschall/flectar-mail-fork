@@ -375,7 +375,10 @@ pub(super) fn refresh_sidebar_with_motion(state: &Rc<RefCell<InboxState>>, anima
         })
     } else {
         make_sidebar_rows(
-            SidebarLayout::for_account_count(state.mail_accounts().len()),
+            SidebarLayout::for_accounts(
+                state.mail_accounts().len(),
+                state.hide_unified_inbox,
+            ),
             mailboxes,
             make_mailbox_rows(
                 &state.unified_mailboxes,
@@ -756,13 +759,23 @@ fn label_tree_rows(
 pub(super) enum SidebarLayout {
     Unified,
     SingleAccount,
+    /// Several accounts, with All accounts hidden.
+    Accounts,
 }
 
 impl SidebarLayout {
     /// Every connected account counts, including ones whose folders have not
     /// been discovered yet or that are currently offline.
+    #[cfg(test)]
     pub(super) fn for_account_count(count: usize) -> Self {
-        if count > 1 {
+        Self::for_accounts(count, false)
+    }
+
+    /// Hiding All accounts lists each account even when several are connected.
+    pub(super) fn for_accounts(count: usize, hide_unified: bool) -> Self {
+        if count > 1 && hide_unified {
+            Self::Accounts
+        } else if count > 1 {
             Self::Unified
         } else {
             Self::SingleAccount
@@ -788,6 +801,12 @@ fn make_sidebar_rows(
         SidebarLayout::Unified => {
             let mut rows = unified_rows(unified);
             rows.extend(shared);
+            rows.push(row(SidebarRowKind::AccountsHeading, "accounts-heading"));
+            rows.extend(accounts);
+            rows
+        }
+        SidebarLayout::Accounts => {
+            let mut rows = shared;
             rows.push(row(SidebarRowKind::AccountsHeading, "accounts-heading"));
             rows.extend(accounts);
             rows

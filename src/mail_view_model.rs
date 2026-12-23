@@ -657,8 +657,20 @@ pub(super) fn render_current(
         state.selected_id = selected_id;
         state.rendered_id = selected_id;
         state.checked_ids.retain(|id| visible_ids.contains(id));
-        let allow_remote_images = state.remote_images_enabled
-            || selected_id.is_some_and(|id| state.remote_images_override_id == Some(id));
+        let selected = selected_id.and_then(|id| {
+            state
+                .messages
+                .iter()
+                .find(|message| message.id == id)
+                .map(|message| (message.address.clone(), message.domain.clone()))
+        });
+        let allow_remote_images = selected.as_ref().map_or_else(
+            || {
+                state.remote_images_enabled
+                    || selected_id.is_some_and(|id| state.remote_images_override_id == Some(id))
+            },
+            |(address, domain)| state.remote_images_allowed_for(selected_id, address, domain),
+        );
         (
             selection_changed,
             allow_remote_images,

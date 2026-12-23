@@ -26,6 +26,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(code);
     }
     #[cfg(desktop)]
+    if let Some(code) = flectar_mail::updates::apply_if_requested() {
+        std::process::exit(code);
+    }
+    #[cfg(desktop)]
     if let Some(code) = flectar_mail::agents::run_bridge_if_requested() {
         std::process::exit(code);
     }

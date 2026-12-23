@@ -6005,6 +6005,42 @@ msgstr "Wählen Sie Text aus, um einen Link hinzuzufügen"
 msgid "Insert image"
 msgstr "Bild einfügen"
 
+#: ui/components/composer-actions.slint
+msgid "Insert horizontal line"
+msgstr "Trennlinie einfügen"
+
+#: ui/components/composer-actions.slint
+msgid "Insert code block"
+msgstr "Codeblock einfügen"
+
+#: ui/components/composer-actions.slint
+msgid "Insert special character"
+msgstr "Sonderzeichen einfügen"
+
+#: ui/components/composer-actions.slint
+msgid "Em dash"
+msgstr "Gedankenstrich"
+
+#: ui/components/composer-actions.slint
+msgid "En dash"
+msgstr "Halbgeviertstrich"
+
+#: ui/components/composer-actions.slint
+msgid "Opening quote"
+msgstr "Öffnendes Anführungszeichen"
+
+#: ui/components/composer-actions.slint
+msgid "Closing quote"
+msgstr "Schließendes Anführungszeichen"
+
+#: ui/components/composer-actions.slint
+msgid "Euro sign"
+msgstr "Eurozeichen"
+
+#: ui/components/composer-actions.slint
+msgid "Ellipsis"
+msgstr "Auslassungspunkte"
+
 #: ui/components/composer-actions.slint ui/components/email-templates.slint
 msgid "Email templates"
 msgstr "E-Mail-Vorlagen"
@@ -7896,6 +7932,38 @@ msgstr "Neue Version verfügbar"
 #: ui/components/sidebar.slint ui/dialogs/settings-dialog.slint
 msgid "Version {}"
 msgstr "Version {}"
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Updates"
+msgstr "Updates"
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Checks only when you ask. Flectar Mail does not look for updates on its own."
+msgstr "Prüft nur, wenn Sie danach fragen. Flectar Mail sucht nicht selbst nach Updates."
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Hide All accounts"
+msgstr "Alle Konten ausblenden"
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Show only the individual accounts in the sidebar."
+msgstr "In der Seitenleiste nur die einzelnen Konten zeigen."
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Always show remote images"
+msgstr "Remote-Bilder immer anzeigen"
+
+#: ui/dialogs/settings-dialog.slint
+msgid "Addresses and domains you allowed from a message."
+msgstr "Adressen und Domains, die Sie aus einer Mail freigegeben haben."
+
+#: ui/dialogs/settings-dialog.slint
+msgid "No saved allowances."
+msgstr "Keine gespeicherten Freigaben."
 
 #: ui/components/sidebar.slint
 msgid "Flectar Mail {} is out. Open its release page."
@@ -15558,6 +15626,22 @@ msgstr "Entfernte Bilder wurden zum Schutz Ihrer Privatsphäre blockiert."
 #: ui/views/mail-reading-pane.slint
 msgid "Load images"
 msgstr "Bilder laden"
+
+#: ui/views/mail-reading-pane.slint
+msgid "Show images?"
+msgstr "Bilder anzeigen?"
+
+#: ui/views/mail-reading-pane.slint
+msgid "This message only"
+msgstr "Nur diese Mail"
+
+#: ui/views/mail-reading-pane.slint
+msgid "Always from this address"
+msgstr "Bilder von dieser Adresse immer anzeigen"
+
+#: ui/views/mail-reading-pane.slint
+msgid "Always from this domain"
+msgstr "Bilder von dieser Domain immer anzeigen"
 
 #: ui/views/mail-reading-pane.slint
 msgid "Loading image…"
